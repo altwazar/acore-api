@@ -5,6 +5,10 @@
 # Downloaded third-party sources, used only for research (see AGENTS.md)
 tmp/
 
+# Raw mysqldump --no-data dumps of the production schemas (scripts/dump-schema.sh).
+# The committed source of truth is the normalized db/schema/, see AGENTS.md.
+discovery/schema/
+
 # Working plans, not for the repository (see AGENTS.md)
 plan/
 /plan.md
