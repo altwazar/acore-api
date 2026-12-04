@@ -2,10 +2,11 @@
 
 REST API поверх баз WotLK-сервера на [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk).
 
-Проект на этапе 4: репозиторий, конфигурация, HTTP-сервер, доступ к MySQL и служебные
-`GET /healthz` / `GET /readyz`. Идёт подготовка `GET /api/v1/characters`: источники данных
-всех полей и запросы с фильтрами зафиксированы в `discovery/endpoint/api/v1/characters/`,
-для тест-БД сделаны фикстуры `testdata/seed/`. Сам endpoint появится на следующем этапе.
+Проект на этапе 5: репозиторий, конфигурация, HTTP-сервер, доступ к MySQL, служебные
+`GET /healthz` / `GET /readyz` и список персонажей `GET /api/v1/characters` с пагинацией,
+фильтрами (`guildId`, `guildName`, `race`, `class`, `gender`, `isBot`), сортировкой и
+параметром `locale`. Контракт — `openapi.yaml` и `docs/api.md`; источники данных полей,
+SQL и фикстуры — `discovery/endpoint/api/v1/characters/` и `testdata/seed/`.
 
 ## Запуск
 
@@ -24,6 +25,7 @@ make run                 # go run ./cmd/api
 ```sh
 curl http://127.0.0.1:8080/healthz   # {"status":"ok"} — the process is alive, the database is not checked
 curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs":1}} — the database answers
+curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
 ```
 
 `/readyz` каждый раз делает `PING` базе и отвечает 503 в `application/problem+json`, если
@@ -56,6 +58,7 @@ curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs
 | — | `DB_PASSWORD` | — | пароль пользователя, обязателен; только окружение или `.env` |
 | — | `API_LOG_FORMAT` | `text` | формат access-лога: `text` или `json` |
 | — | `API_DEV` | `false` | отладочные логи gin и debug-уровень |
+| — | `API_DEFAULT_LOCALE` | `enUS` | значение `?locale=` по умолчанию |
 
 `--help` печатает это же описание с примерами прямо из бинарника.
 
@@ -122,8 +125,7 @@ make verify-schema   # сверка тест-БД с боевой: diff DDL + fi
 | `make dump-schema` | слепок структуры боевой БД в `discovery/schema/` |
 | `make schema` | нормализация слепка в `db/schema/` |
 | `make verify-schema` | проверка структуры тест-БД против боевой |
-
-`make sqlc` появится вместе со следующим этапом.
+| `make sqlc` | построить `db/sqlc` из слепка и перегенерировать `db/gen` |
 
 ## Структура проекта
 
@@ -131,23 +133,32 @@ make verify-schema   # сверка тест-БД с боевой: diff DDL + fi
 cmd/api/main.go                  wire: флаги -> конфигурация -> база -> httpx
 cmd/api/app.go                   команда urfave/cli, подключение пула и остановка по сигналу
 internal/config/                 флаги + .env + переменные окружения, валидация, DSN
+internal/catalog/                enum-словари: расы и фракции, классы, полу, локали
 internal/platform/db/            пул MySQL, ping, проверка наличия пяти схем
 internal/platform/httpx/         движок gin, access-лог в slog, /healthz, /readyz,
+                                 envelope {"data","meta"}, пагинация/сортировка/локаль,
                                  ошибки RFC 9457, остановка сервера
+internal/characters/             GET /api/v1/characters: handler -> service -> repository
+db/queries/characters/           SQL для sqlc (17 запросов: счётчик и страницы по сорту)
+db/gen/characters/               сгенерированный sqlc-код
 db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
 testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
 testdata/seed/                   фикстуры тест-БД (51 персонаж, 21 гильдия) + manifest.tsv
 scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
 scripts/seed.sh                  загрузка фикстур в тест-БД
 scripts/make-seed.sh             выгрузка фикстур из боевой БД (без секретов и хэшей)
+scripts/gen-sqlc-schema.sh       подмножество db/schema для парсера sqlc (db/sqlc, не в git)
 scripts/{dump,prep,verify}-schema.sh  слепок, нормализация и сверка структуры
 discovery/endpoint/              SQL-доказательства по каждому endpoint-у (структура схем,
                                  откуда поля, план и стоимость запроса)
+openapi.yaml  docs/api.md        контракт API и его человеческое описание
 examples/curl.sh                 проверка контракта против запущенного API
+sqlc.yaml                        конфигурация sqlc
 ```
 
-Каталог enum-справочников и пакеты фич подключаются на своих этапах; конвенции API
-(envelope ответов, RFC 9457 для ошибок, пагинация, локали) закреплены в `AGENTS.md`.
+Каталог enum-справочников (`internal/catalog`) и первая фича (`internal/characters`)
+подключены; конвенции API (envelope ответов, RFC 9457 для ошибок, пагинация, локали)
+закреплены в `AGENTS.md`.
 
 ## Тесты
 
@@ -156,9 +167,13 @@ make test               # unit and smoke tests, no external dependencies
 make testdb && make test-integration
 ```
 
-Покрыто: разрешение настроек из `.env`/окружения/флагов, сборка DSN и обязательные
-переменные; ответы `/healthz` и `/readyz` (в том числе 503 и таймаут проверки); формат
-ошибок RFC 9457 на 404, 405 и после паники; проверка схем и отсутствие пароля в ошибках
-подключения; recovery после паники и смоук на настоящем HTTP-сервере с остановкой по
-сигналу. Интеграционный тест `internal/platform/db` проверяет подключение к MySQL 8.4,
-пинг и наличие пяти схем — без `TEST_DB_HOST` он пропускается.
+Покрыто: разрешение настроек из `.env`/окружения/флагов (включая `API_DEFAULT_LOCALE`),
+сборка DSN и обязательные переменные; ответы `/healthz` и `/readyz` (в том числе 503 и
+таймаут проверки); формат ошибок RFC 9457 на 404, 405 и после паники; envelope
+`{"data","meta"}`, пагинация, allowlist сортировки и локалей; словари `internal/catalog`
+по измерениям discovery; параметры списка персонажей (диапазоны id, три состояния
+`isBot`) и сборка карточки с фиктивной репозиторием; JSON-контракт handler-а (отсутствует
+`guild` у безгильдийных, 400 до обращения к базе, 500 без подробностей). Интеграционные
+тесты `internal/platform/db` и `internal/characters` проверяют подключение к MySQL 8.4
+с пятью схемами и список персонажей на сидах тест-БД (51 строка, фильтры, пагинация,
+каждый вариант сортировки) — без `TEST_DB_HOST` они пропускаются.

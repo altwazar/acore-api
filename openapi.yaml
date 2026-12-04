@@ -1,0 +1,296 @@
+# Public contract of acore-api. Kept by hand together with docs/api.md; the contract
+# is checked against the running service by examples/curl.sh.
+openapi: 3.1.0
+info:
+  title: acore-api
+  version: 0.5.0
+  description: |
+    REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
+    acore_playerbots, acore_world и справочная aowow). Чтение, без авторизации.
+
+    Общие правила (AGENTS.md):
+    - успешный ответ — `{"data": ..., "meta": {...}}`, у списков meta описывает выдачу;
+    - ошибки — RFC 9457 в `application/problem+json`;
+    - пагинация `?page=` (с 1) + `?perPage=` (максимум 100), всего строк — `meta.total`;
+    - ключи JSON и query-параметры — lowerCamelCase;
+    - локаль `?locale=` из allowlist, для enUS читаются базовые колонки `acore_*`;
+    - полей, которых нет в базе, в ответе нет вовсе (см. Known data gaps), а не `null`.
+
+    Known data gaps (в БД WotLK-сервера этих данных нет):
+    - дата и история сдачи квестов;
+    - история боёв команд арены (только текущий рейтинг);
+    - банк гильдии;
+    - трансмогрификация и рейдовые логи персонажа.
+servers:
+  - url: http://127.0.0.1:8080
+    description: локальный запуск (make run), адрес берётся из API_HOST/API_PORT
+
+tags:
+  - name: service
+    description: служебные маршруты процесса
+  - name: characters
+    description: персонажи
+
+paths:
+  /healthz:
+    get:
+      tags: [service]
+      summary: процесс жив (база не проверяется)
+      responses:
+        "200":
+          description: живой процесс
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+
+  /readyz:
+    get:
+      tags: [service]
+      summary: процесс готов отвечать (PING базы каждый запрос)
+      responses:
+        "200":
+          description: база отвечает
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, db]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  db:
+                    type: object
+                    required: [ok]
+                    properties:
+                      ok:
+                        type: boolean
+                      latencyMs:
+                        type: integer
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/characters:
+    get:
+      tags: [characters]
+      summary: список персонажей с пагинацией, фильтрами и сортировкой
+      description: |
+        Карточка собирается из `acore_characters.characters ⋈ acore_auth.account`
+        (нужен для isBot) с `LEFT JOIN guild_member` и `guild`. Фракция выводится из
+        расы, колонки фракции в базе нет. Правило бота — `account.username LIKE
+        'rndbot%'` (регистр не важен). Фильтры, прошедшие проверку, но не нашедшие
+        строк (race=9 — NPC-раса, guildId=999), дают пустой список с total=0, а не 400;
+        значения вне игрового диапазона id — 400.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - $ref: "#/components/parameters/Locale"
+        - name: sort
+          in: query
+          description: поле сортировки; вторичный ключ — id в том же направлении
+          schema:
+            type: string
+            enum: [id, name, level, gender, race, class, isBot, guildName]
+            default: id
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: race
+          in: query
+          description: код расы 1..21; расы 9 и 12..21 — NPC, список будет пуст
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 21
+        - name: class
+          in: query
+          description: код класса 1..11; 10 в WotLK не используется
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 11
+        - name: gender
+          in: query
+          schema:
+            type: integer
+            enum: [0, 1]
+        - name: guildId
+          in: query
+          description: точный id гильдии (guild.guildid)
+          schema:
+            type: integer
+            minimum: 1
+        - name: guildName
+          in: query
+          description: точное имя гильдии (без LIKE)
+          schema:
+            type: string
+            minLength: 1
+        - name: isBot
+          in: query
+          schema:
+            type: string
+            enum: [all, "true", "false"]
+            default: all
+      responses:
+        "200":
+          description: страница списка
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CharacterCard"
+                  meta:
+                    $ref: "#/components/schemas/ListMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: номер страницы, отсчитывается от 1
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: perPage
+      in: query
+      description: строк на странице; потолок — ошибка, а не незаметное ограничение
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Locale:
+      name: locale
+      in: query
+      description: |
+        локаль ответа; в списке персонажей ничего не локализуется, параметр входит в
+        контракт и возвращается в meta.locale. Умолчание — API_DEFAULT_LOCALE (enUS).
+      schema:
+        type: string
+        enum: [enUS, deDE, esES, esMX, frFR, koKR, ruRU, zhCN, zhTW]
+        default: enUS
+
+  schemas:
+    CharacterCard:
+      type: object
+      required: [id, name, level, gender, genderName, race, raceName, faction, class, className, isBot]
+      properties:
+        id:
+          type: integer
+          description: characters.guid
+        name:
+          type: string
+        level:
+          type: integer
+        gender:
+          type: integer
+          description: 0 male, 1 female
+        genderName:
+          type: string
+          enum: [Male, Female]
+        race:
+          type: integer
+          description: код расы из characters.race
+        raceName:
+          type: string
+          description: ключ словаря (Human, Orc, ...); отсутствует, если код не знаком словарю
+        faction:
+          type: string
+          enum: [Alliance, Horde]
+        class:
+          type: integer
+        className:
+          type: string
+          description: ключ словаря (Warrior, DeathKnight, ...)
+        isBot:
+          type: boolean
+        guild:
+          type: object
+          description: отсутствует у персонажа без гильдии
+          required: [id, name]
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+      additionalProperties: false
+
+    ListMeta:
+      type: object
+      required: [page, perPage, total, locale, sort, order]
+      properties:
+        page:
+          type: integer
+        perPage:
+          type: integer
+        total:
+          type: integer
+          description: всего строк в выборке, не только на странице
+        locale:
+          type: string
+        sort:
+          type: string
+        order:
+          type: string
+          enum: [asc, desc]
+
+    Problem:
+      type: object
+      description: RFC 9457, application/problem+json
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          default: about:blank
+        title:
+          type: string
+          description: текст статуса HTTP (Not Found, Bad Request, ...)
+        status:
+          type: integer
+        detail:
+          type: string
+          description: человекочитаемое объяснение на русском
+        instance:
+          type: string
+          description: запросённый путь
+
+  responses:
+    BadRequest:
+      description: параметр вне диапазона или вне allowlist
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ServiceUnavailable:
+      description: база не отвечает
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    InternalError:
+      description: внутренняя ошибка сервиса; подробности только в логе
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"

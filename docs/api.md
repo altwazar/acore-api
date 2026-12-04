@@ -1,0 +1,117 @@
+# API acore-api
+
+Краткое описание маршрутов и их параметров. Формальный контракт — `openapi.yaml`,
+проверка против запущенного сервиса — `examples/curl.sh`. Общие правила закреплены
+в `AGENTS.md`.
+
+## Общие правила
+
+- Успешный ответ — `{"data": ..., "meta": {...}}`; у одиночных объектов `meta` нет.
+- Ошибки — RFC 9457, `application/problem+json`: `type`, `title`, `status`, `detail`
+  (объяснение по-русски), `instance` (запрошенный путь). 404 на неизвестный путь и 405
+  на неверный метод — в том же формате.
+- Пагинация: `?page=` с 1, `?perPage=` от 1 до 100 (по умолчанию 50). Потолок — ошибка,
+  а не молчаливое ограничение. Всего строк выборки — `meta.total`.
+- Ключи JSON и параметры — lowerCamelCase. Даты — RFC3339 UTC (в списке персонажей дат нет).
+- Локаль: `?locale=`, allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`,
+  молчание параметра — `API_DEFAULT_LOCALE`. Ответ echoes в `meta.locale`. Для `enUS`
+  читаются базовые колонки `acore_*`, для остальных — таблицы `*_locale` (в списке
+  персонажей локализуемых полей пока нет).
+- Полей, которых нет в базе, в ответе нет вовсе: дата сдачи квестов, история боёв арены,
+  банк гильдии, трансмог, рейдовые логи. Это же правило к `guild` у персонажа без
+  гильдии — поле отсутствует, а не `null`.
+- Неизвестные query-параметры игнорируются; известные, но недопустимые — 400.
+
+## Служебные маршруты
+
+| маршрут | смысл |
+| --- | --- |
+| `GET /healthz` | процесс жив; база не проверяется. `{"status":"ok"}` |
+| `GET /readyz` | процесс готов; каждый запрос делает `PING` базе. `{"status":"ok","db":{"ok":true,"latencyMs":1}}`, при отказе базы — 503 в problem+json |
+
+## `GET /api/v1/characters`
+
+Список персонажей. Карточка:
+
+| поле | тип | откуда |
+| --- | --- | --- |
+| `id` | int | `characters.guid` |
+| `name` | string | `characters.name` |
+| `level` | int | `characters.level` |
+| `gender` / `genderName` | int / string | `characters.gender` + словарь (0 `Male`, 1 `Female`) |
+| `race` / `raceName` | int / string | `characters.race` + словарь (`Human`, `Orc`, ...) |
+| `faction` | string | выводится из расы: `Alliance` или `Horde`, колонки в базе нет |
+| `class` / `className` | int / string | `characters.class` + словарь (`Warrior`, `DeathKnight`, ...) |
+| `isBot` | bool | `acore_auth.account.username LIKE 'rndbot%'` |
+| `guild` | объект `{id, name}` | `guild_member` → `guild`; отсутствует у безгильдийных |
+
+### Параметры
+
+| параметр | значения | умолчание | ошибка |
+| --- | --- | --- | --- |
+| `page` | целое ≥ 1 | 1 | 400 |
+| `perPage` | целое 1..100 | 50 | 400 |
+| `sort` | `id`, `name`, `level`, `gender`, `race`, `class`, `isBot`, `guildName` | `id` | 400 |
+| `order` | `asc`, `desc` | `asc` | 400 |
+| `locale` | allowlist локалей | `API_DEFAULT_LOCALE` | 400 |
+| `race` | 1..21 | — | вне диапазона 400; в диапазоне без персонажей (9, 12..21) — пустой список |
+| `class` | 1..11 | — | вне диапазона 400; 10 не используется — пустой список |
+| `gender` | 0 или 1 | — | иначе 400 |
+| `guildId` | целое > 0 | — | иначе 400; несуществующая гильдия — пустой список |
+| `guildName` | непустая строка, точное совпадение (без LIKE) | — | пустая/пробелы — 400; нет такой гильдии — пустой список |
+| `isBot` | `all`, `true`, `false` | `all` | иначе 400 |
+
+Сортировка: вторичный ключ — `id` в том же направлении, страницы стабильны. По
+`guildName` безгильдийные идут первыми при `asc` и последними при `desc` (порядок NULL
+в MySQL). По `faction` сортировки нет — это производное поле.
+
+### Примеры
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/characters'
+curl 'http://127.0.0.1:8080/api/v1/characters?page=2&perPage=10'
+curl 'http://127.0.0.1:8080/api/v1/characters?sort=level&order=desc&perPage=5'
+curl 'http://127.0.0.1:8080/api/v1/characters?isBot=false&guildName=Restless%20Fools'
+curl 'http://127.0.0.1:8080/api/v1/characters?race=4&class=11'
+curl 'http://127.0.0.1:8080/api/v1/characters?guildId=21&sort=guildName'
+```
+
+Ответ (сокращённо):
+
+```json
+{
+  "data": [
+    {
+      "id": 2507,
+      "name": "Keles",
+      "level": 31,
+      "gender": 1,
+      "genderName": "Female",
+      "race": 4,
+      "raceName": "NightElf",
+      "faction": "Alliance",
+      "class": 11,
+      "className": "Druid",
+      "isBot": false,
+      "guild": { "id": 21, "name": "Restless Fools" }
+    }
+  ],
+  "meta": { "page": 1, "perPage": 50, "total": 51, "locale": "enUS", "sort": "id", "order": "asc" }
+}
+```
+
+Ошибка:
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/characters?race=99'
+```
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "параметр race должен быть целым от 1 до 21: \"99\"",
+  "instance": "/api/v1/characters"
+}
+```
