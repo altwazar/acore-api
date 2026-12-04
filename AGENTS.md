@@ -21,7 +21,7 @@ go1.27, gin v1.12.0, sqlc v1.31.1 (dev-зависимость, `go run github.co
 ## Структура и слои
 
 ```
-cmd/api/main.go              wire: config -> db -> catalog -> handlers -> gin
+cmd/api/{main.go,app.go}    wire: config -> db -> catalog -> handlers -> gin
 internal/config/             .env + валидация, канонические имена схем
 internal/platform/db/        пул go-sql-driver, ping, проверка наличия 5 схем, таймауты
 internal/platform/httpx/     gin engine, middleware, envelope, problem+json, пагинация, locale, фильтры
@@ -32,7 +32,7 @@ db/queries/*.sql             SQL для sqlc
 db/schema/*.sql              нормализованные DDL (генерируются scripts/prep-schema.sh, не править руками)
 db/gen/                      сгенерированный sqlc-код
 openapi.yaml  docs/api.md  examples/curl.sh
-scripts/{prep-schema.sh,testdb.sh}  testdata/seed/*.sql
+scripts/{prep-schema.sh,testdb.sh,seed.sh}  testdata/{init,seed}/*.sql
 Makefile  sqlc.yaml
 ```
 
@@ -61,7 +61,10 @@ Makefile  sqlc.yaml
 
 - `make run` - запуск API (нужен `.env`), `make build` - сборка в `bin/`.
 - `make vet`, `make lint` (go vet + gofmt -l проверка), `make test` (юниты), `make test-integration` (нужен `TEST_DB_HOST`).
-- `make testdb` - поднять тест-БД в podman (mysql:8.4, 5 схем из `db/schema/` + сиды), `make seed` - залить сиды.
+- `make testdb` - поднять тест-БД в podman (контейнер `acore-api-testdb`, mysql:8.4, `127.0.0.1:3307`,
+  пользователь `acore`/`acore` только SELECT). Сейчас это 5 пустых схем из `testdata/init/`, позже - таблицы из `db/schema/`.
+  `make testdb-down` / `testdb-reset` - остановить / удалить вместе с томом, `make testdb-logs` - журнал,
+  `./scripts/testdb.sh exec` - mysql-шелл. `make seed` - залить сиды из `testdata/seed/`.
 - `make sqlc` - перегенерировать `db/gen`, `make schema` - пересобрать `db/schema/` из `discovery/schema/`.
 - Проверка контракта против запущенного API: `./examples/curl.sh`.
 
