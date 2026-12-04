@@ -65,8 +65,11 @@ schema:
 verify-schema:
 	@DB_CONTAINER_NAME=$(DB_CONTAINER_NAME) DB_ROOT_PASSWORD=$(TEST_DB_PASSWORD) ./scripts/verify-schema.sh
 
+# TEST_DB_HOST is defined above unconditionally, so the gate has to check the container
+# itself: integration tests only make sense while acore-api-testdb is running.
 test-integration:
-	@test -n "$(TEST_DB_HOST)" || { echo "нужен testdb: make testdb"; exit 1; }
+	@test -n "$$(podman ps -q --filter name=^$(DB_CONTAINER_NAME)$$ --filter status=running)" \
+		|| { echo "нужен запущенный testdb: make testdb"; exit 1; }
 	@TEST_DB_HOST=$(TEST_DB_HOST) TEST_DB_PORT=$(DB_TEST_PORT) TEST_DB_USER=$(TEST_DB_USER) \
 	TEST_DB_PASSWORD=$(TEST_DB_PASSWORD) \
 	$(GO) test -count=1 -run 'Integration' ./...
