@@ -9,8 +9,8 @@ REST API поверх баз WotLK-сервера на [AzerothCore](https://git
 ## Запуск
 
 ```sh
-make testdb              # тест-БД MySQL 8.4 в podman (127.0.0.1:3307)
-cp .env.example .env     # адрес слушания и доступ к базе
+make testdb              # MySQL 8.4 test database in podman (127.0.0.1:3307)
+cp .env.example .env     # listen address and database access
 make run                 # go run ./cmd/api
 ```
 
@@ -21,8 +21,8 @@ make run                 # go run ./cmd/api
 Ответ сервиса:
 
 ```sh
-curl http://127.0.0.1:8080/healthz   # {"status":"ok"} — процесс жив, базу не проверяем
-curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs":1}} — база отвечает
+curl http://127.0.0.1:8080/healthz   # {"status":"ok"} — the process is alive, the database is not checked
+curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs":1}} — the database answers
 ```
 
 `/readyz` каждый раз делает `PING` базе и отвечает 503 в `application/problem+json`, если
@@ -66,12 +66,12 @@ curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs
 ## Тест-БД
 
 ```sh
-make testdb          # поднять (или переиспользовать) контейнер и дождаться готовности
-make testdb-down     # остановить, том с данными остаётся
-make testdb-reset    # удалить контейнер и том, схемы пересоздаются из testdata/init
-make testdb-logs     # журнал контейнера
-make seed            # залить testdata/seed/*.sql (сидов пока нет)
-./scripts/testdb.sh exec   # mysql-шелл внутри контейнера
+make testdb          # start the container (or reuse it) and wait until it is ready
+make testdb-down     # stop it, the volume with the data is kept
+make testdb-reset    # remove the container and the volume, schemas are re-created from testdata/init
+make testdb-logs     # container logs
+make seed            # load testdata/seed/*.sql (no seeds yet)
+./scripts/testdb.sh exec   # mysql shell inside the container
 ```
 
 Контейнер `acore-api-testdb`, образ `mysql:8.4`, адрес `127.0.0.1:3307`, том
@@ -113,7 +113,7 @@ examples/curl.sh                 проверка контракта проти�
 ## Тесты
 
 ```sh
-make test               # юниты и смоуки без внешних зависимостей
+make test               # unit and smoke tests, no external dependencies
 make testdb && make test-integration
 ```
 

@@ -72,9 +72,14 @@ CI нет, всё локально через Makefile.
 
 ## Коммиты
 
-`git commit` по-английски, conventional commits с областью: `feat(characters): карточка персонажа`,
-`fix(sqlc): qualified-имена в схемах`, `docs: ...`, `chore: ...`. Один этап/фича - один-два коммита.
+`git commit` по-английски - и заголовок, и тело, conventional commits с областью:
+`feat(characters): character card`, `fix(sqlc): qualified names in schemas`,
+`docs: ...`, `chore: ...`. Один этап/фича - один-два коммита.
 
 ## Требования к коду
 
-Коментарии должны быть на английском языке.
+Комментарии должны быть на английском языке - в Go, shell-скриптах, Makefile, SQL,
+`.gitignore` и `.env.example`.
+
+Вывод наружу (тексты `--help`, сообщения об ошибках, логи, сообщения скриптов) - по-русски,
+на английский он не переводится.

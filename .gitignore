@@ -1,20 +1,20 @@
-# Секреты и локальные настройки
+# Secrets and local settings
 .env
 *.env.local
 
-# Скаченные сторонние исходники для исследования (см. AGENTS.md)
+# Downloaded third-party sources, used only for research (see AGENTS.md)
 tmp/
 
-# Служебные планы, не для репозитория (см. AGENTS.md)
+# Working plans, not for the repository (see AGENTS.md)
 plan/
 /plan.md
 
-# Артефакты сборки и временные файлы
+# Build artifacts and temporary files
 bin/
 dist/
 build/
 *.log
 .DS_Store
 
-# локальные настройки ripgrep (не часть проекта)
+# local ripgrep settings (not part of the project)
 .ignore
