@@ -8,13 +8,21 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/urfave/cli/v3"
 
 	"acore-api/internal/config"
+	"acore-api/internal/platform/db"
 	"acore-api/internal/platform/httpx"
 )
+
+// schemaGuardTimeout bounds the check that the five azerothcore schemas exist. The check
+// reads information_schema only, so it is quick; the limit is there for a server that
+// answers slowly.
+const schemaGuardTimeout = 10 * time.Second
 
 // description is the DESCRIPTION section of the --help output. The usage line, the
 // version and the flag list are rendered by urfave/cli itself.
@@ -24,13 +32,15 @@ const description = `acore-api — REST API поверх баз WotLK-серве
 и справочной базы aowow: персонажи, квесты, предметы, гильдии, команды арены,
 достижения. Авторизация ещё не включена — API открыт.
 
-Текущее состояние (этап 2): настройки HTTP-сервера и доступа к базе, служебный GET /healthz.
+Текущее состояние (этап 2): настройки HTTP-сервера и доступа к базе, служебные GET /healthz
+и GET /readyz, проверка доступности базы и её пяти схем на старте.
 
 Примеры:
   cp .env.example .env                    # адрес слушания и доступ к базе
+  make testdb                             # тест-БД MySQL 8.4 в podman на 127.0.0.1:3307
   make run                                # go run ./cmd/api с настройками из .env
   api --host 0.0.0.0 --port 8080          # вывод наружу, например из-под podman
-  curl http://127.0.0.1:8080/healthz      # проверка, что сервис отвечает
+  curl http://127.0.0.1:8080/readyz       # проверка, что сервис и база живы
 
 Настройки читаются из .env и переменных окружения; приоритет у флага командной строки:
 флаг > переменная окружения > .env > значение по умолчанию.
@@ -107,8 +117,35 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 	logger := httpx.NewLogger(cfg.LogFormat, cfg.Dev)
 	slog.SetDefault(logger)
 
+	// The database is checked before the port opens: a process that cannot read anything
+	// should not look healthy to a load balancer.
+	start := time.Now()
+	database, err := db.Open(ctx, cfg.DB.DSN(), cfg.DB.Addr())
+	if err != nil {
+		return fmt.Errorf("%w\n  Локальная тест-БД поднимается командой make testdb", err)
+	}
+	defer func() {
+		if err := database.Close(); err != nil {
+			logger.Error("закрываю пул MySQL", slog.String("адрес", database.Addr()), slog.Any("ошибка", err))
+		}
+	}()
+
+	schemaCtx, cancelSchemas := context.WithTimeout(ctx, schemaGuardTimeout)
+	defer cancelSchemas()
+	// The error already names the missing schemas and how to get a local database.
+	if err := database.EnsureSchemas(schemaCtx); err != nil {
+		return err
+	}
+
+	logger.Info("база доступна",
+		slog.String("addr", database.Addr()),
+		slog.String("schemas", strings.Join(db.Schemas, ",")),
+		slog.Duration("setup", time.Since(start)),
+	)
+
 	engine := httpx.NewRouter(httpx.Options{Logger: logger, Dev: cfg.Dev})
 	httpx.RegisterHealth(engine)
+	httpx.RegisterReady(engine, database, logger)
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
