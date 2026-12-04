@@ -22,10 +22,10 @@ func TestHelpDescribesProjectAndOptions(t *testing.T) {
 	require.Contains(t, out, "acore-api — REST API поверх баз WotLK-сервера на AzerothCore")
 	require.Contains(t, out, "GET /healthz")
 	require.Contains(t, out, "api [options]", "the usage line names the binary")
-	for _, flagName := range []string{"--host", "--port", "--env-file", "--version"} {
+	for _, flagName := range []string{"--host", "--port", "--env-file", "--version", "--db-host", "--db-port", "--db-user"} {
 		require.Contains(t, out, flagName, "--help must list the flag %s", flagName)
 	}
-	for _, name := range []string{"API_HOST", "API_PORT", "API_LOG_FORMAT", "API_DEV"} {
+	for _, name := range []string{"API_HOST", "API_PORT", "API_LOG_FORMAT", "API_DEV", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD"} {
 		require.Contains(t, out, name, "--help must mention the variable %s", name)
 	}
 	require.Empty(t, errOut, "help goes to stdout")
@@ -52,6 +52,9 @@ func TestInvalidFlagValueStopsBeforeListen(t *testing.T) {
 
 	_, _, err = runCLI("--host", "127.0.0.1:8080")
 	require.ErrorContains(t, err, "--host")
+
+	_, _, err = runCLI("--db-port", "70000")
+	require.ErrorContains(t, err, "--db-port")
 }
 
 func TestMissingEnvFileWhenNamed(t *testing.T) {

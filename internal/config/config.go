@@ -1,8 +1,8 @@
 // Package config reads application settings: command line flags, environment
 // variables and the .env file.
 //
-// Value precedence: flag > environment variable > .env > default. Database names are
-// not part of this package — the azerothcore connection appears in a later stage.
+// Value precedence: flag > environment variable > .env > default. The database schema
+// names are not settings: they are canonical for azerothcore and live in the db package.
 package config
 
 import (
@@ -44,12 +44,13 @@ const (
 // DefaultLogFormat is the default format; json comes later with centralized logging.
 const DefaultLogFormat = LogText
 
-// Config holds the HTTP server settings.
+// Config holds the HTTP server settings and the database connection.
 type Config struct {
 	Host      string    // IP or hostname we listen on
 	Port      int       // TCP port
 	LogFormat LogFormat // log format
 	Dev       bool      // development mode: verbose gin logs and debug level
+	DB        DBConfig  // azerothcore MySQL server
 }
 
 // Addr is the address for http.Server in a form net.Listen understands.
@@ -57,10 +58,14 @@ func (c Config) Addr() string {
 	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }
 
-// Overrides holds command line flag values. An empty field means "flag not set".
+// Overrides holds command line flag values. An empty field (zero for the port) means
+// "flag not set". There is no database password field — see EnvDBPassword.
 type Overrides struct {
-	Host string
-	Port int
+	Host   string
+	Port   int
+	DBHost string
+	DBPort int
+	DBUser string
 }
 
 // Resolve reads .env (required when envFileSet, i.e. the --env-file flag was given
@@ -72,10 +77,14 @@ func Resolve(envFile string, envFileSet bool, o Overrides) (*Config, error) {
 	}
 
 	cfg, problems := fromEnv()
+	db, dbProblems := dbFromEnv()
+	problems = append(problems, dbProblems...)
 	problems = append(problems, o.applyTo(cfg)...)
+	problems = append(problems, o.applyDBTo(&db)...)
 	if len(problems) > 0 {
 		return nil, errors.New(strings.Join(problems, "\n  "))
 	}
+	cfg.DB = db
 	return cfg, nil
 }
 
@@ -225,8 +234,4 @@ func validatePort(port int) error {
 		return fmt.Errorf("%d — порт вне диапазона 1-65535", port)
 	}
 	return nil
-}
-
-func errInvalidValue(name, v string) error {
-	return fmt.Errorf("%s=%q — значение не подошло", name, v)
 }

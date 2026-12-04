@@ -3,16 +3,39 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-// clearEnv removes the API variables for the duration of a test: otherwise settings
-// from the real environment interfere with checking the default values.
+// clearEnv resets the settings for the duration of a test: without it the real
+// environment interferes with checking the default values. The DB_* variables get a
+// valid baseline instead of being removed: the database is mandatory, so tests about the
+// HTTP settings need it to reach the point where they check the listener address.
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev} {
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
+	setDBEnv(t, "127.0.0.1", 3307, "tester", "s3cret")
+}
+
+// setDBEnv installs a database configuration through the environment.
+func setDBEnv(t *testing.T, host string, port int, user, password string) {
+	t.Helper()
+	t.Setenv(EnvDBHost, host)
+	t.Setenv(EnvDBPort, strconv.Itoa(port))
+	t.Setenv(EnvDBUser, user)
+	t.Setenv(EnvDBPassword, password)
+}
+
+// clearDBEnv removes the database variables so that a test can check what happens when
+// they are missing.
+func clearDBEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{EnvDBHost, EnvDBPort, EnvDBUser, EnvDBPassword} {
 		t.Setenv(name, "")
 		require.NoError(t, os.Unsetenv(name))
 	}
