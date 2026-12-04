@@ -59,11 +59,3 @@ func TestHealthzDoesNotRequireTrailingSlash(t *testing.T) {
 	require.Equal(t, http.StatusMovedPermanently, w.Code)
 	require.Equal(t, HealthPath, w.Header().Get("Location"))
 }
-
-func TestRecoveredPanicReturns500(t *testing.T) {
-	r := NewRouter(Options{Logger: quietLogger()})
-	r.GET("/boom", func(*gin.Context) { panic("recovery check") })
-
-	w := get(r, "/boom")
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-}

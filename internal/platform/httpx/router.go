@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -32,6 +33,12 @@ func NewRouter(o Options) *gin.Engine {
 	engine := gin.New()
 	// 405 instead of 404 when the path is known but the method differs.
 	engine.HandleMethodNotAllowed = true
+	// Unknown paths and methods answer in the same format as the API errors of the
+	// handlers, so a client parses one kind of body for every failure.
+	engine.NoRoute(func(c *gin.Context) { AbortProblem(c, http.StatusNotFound, "", "Такого маршрута нет") })
+	engine.NoMethod(func(c *gin.Context) {
+		AbortProblem(c, http.StatusMethodNotAllowed, "", fmt.Sprintf("Метод %s для этого маршрута не поддерживается", c.Request.Method))
+	})
 	// There is nobody to trust X-Forwarded-For yet: the proxy list (API_TRUSTED_PROXIES)
 	// comes together with the per-IP limiter. For now the client header cannot affect ClientIP.
 	if err := engine.SetTrustedProxies(nil); err != nil {
@@ -65,9 +72,8 @@ func RequestLog(l *slog.Logger) gin.HandlerFunc {
 	}
 }
 
-// RecoverToLog catches a handler panic: it logs the panic and its stack, the client
-// gets 500. The problem+json error body comes with the other API errors, for now a
-// panic only returns the bare status.
+// RecoverToLog catches a handler panic: it logs the panic and its stack, the client gets
+// a 500 in problem+json without internal details.
 func RecoverToLog(l *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
@@ -78,7 +84,7 @@ func RecoverToLog(l *slog.Logger) gin.HandlerFunc {
 					slog.Any("panic", rec),
 					slog.String("stack", string(debug.Stack())),
 				)
-				c.AbortWithStatus(http.StatusInternalServerError)
+				AbortProblem(c, http.StatusInternalServerError, "", "Внутренняя ошибка сервиса")
 			}
 		}()
 		c.Next()
