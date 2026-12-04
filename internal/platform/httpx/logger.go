@@ -1,8 +1,9 @@
-// Package httpx — HTTP-слой приложения: движок gin, логирующие middleware,
-// служебные маршруты и запуск/остановка сервера.
+// Package httpx is the application HTTP layer: the gin engine, logging middleware,
+// service routes and server start/stop.
 //
-// Общий envelope {"data":..., "meta":...} и ошибки problem+json появятся вместе с
-// первыми бизнес-endpoint-ами; на этапе 1 здесь только конфигурация сервера и /healthz.
+// The common {"data":..., "meta":...} envelope and problem+json errors come with the
+// first business endpoints; for now this package only holds server configuration and
+// /healthz.
 package httpx
 
 import (
@@ -12,8 +13,8 @@ import (
 	"acore-api/internal/config"
 )
 
-// NewLogger строит логгер приложения: text для человека, json для Further-обработки.
-// В режиме разработки включается debug-уровень.
+// NewLogger builds the application logger: text for humans, json for further processing.
+// Development mode enables the debug level.
 func NewLogger(format config.LogFormat, dev bool) *slog.Logger {
 	level := slog.LevelInfo
 	if dev {

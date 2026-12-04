@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// clearEnv снимает переменные API на время теста: иначе настройки из реального
-// окружения мешают проверять значения по умолчанию.
+// clearEnv removes the API variables for the duration of a test: otherwise settings
+// from the real environment interfere with checking the default values.
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev} {
@@ -18,7 +18,7 @@ func clearEnv(t *testing.T) {
 	}
 }
 
-// writeDotEnv кладёт .env во временный каталог и возвращает путь до него.
+// writeDotEnv puts a .env file in a temporary directory and returns its path.
 func writeDotEnv(t *testing.T, contents string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), ".env")
@@ -80,8 +80,8 @@ func TestMissingDotEnv(t *testing.T) {
 
 	missing := filepath.Join(t.TempDir(), ".env")
 
-	// молча работаем по значениям по умолчанию, если .env не указывали;
-	// если файл назван явно (--env-file) — это ошибка.
+	// We silently fall back to the defaults when .env was not specified; when the file
+	// is named explicitly (--env-file) it is an error.
 	cfg, err := Resolve(missing, false, Overrides{})
 	require.NoError(t, err)
 	require.Equal(t, DefaultHost, cfg.Host)
@@ -104,7 +104,7 @@ func TestValidHosts(t *testing.T) {
 		"127.0.0.1", "0.0.0.0", "localhost", "api.local", "acore-api.internal",
 		"::1", "2001:db8::1",
 	} {
-		require.NoError(t, validateHost(host), "host %q должен подходить", host)
+		require.NoError(t, validateHost(host), "host %q must be accepted", host)
 	}
 }
 
@@ -113,7 +113,7 @@ func TestInvalidHosts(t *testing.T) {
 		"", "   ", "127.0.0.1:8080", "[::1]:8080", "http://127.0.0.1", "local host",
 		"a..b", "-api", "api-", "user@127.0.0.1", "127.0.0.1/path",
 	} {
-		require.Error(t, validateHost(host), "host %q не должен подходить", host)
+		require.Error(t, validateHost(host), "host %q must be rejected", host)
 	}
 }
 
@@ -136,7 +136,7 @@ func TestInvalidValuesAreReported(t *testing.T) {
 	_, err := Resolve("", false, Overrides{})
 	require.Error(t, err)
 	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev} {
-		require.Contains(t, err.Error(), name, "в ошибке должна быть названа переменная %s", name)
+		require.Contains(t, err.Error(), name, "the error must name the variable %s", name)
 	}
 }
 

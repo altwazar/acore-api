@@ -6,13 +6,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// HealthPath — путь служебного endpoint-а.
+// HealthPath is the path of the service endpoint.
 const HealthPath = "/healthz"
 
-// RegisterHealth добавляет GET /healthz — liveness-проверка: процесс отвечает,
-// зависимости (БД) не проверяются. Ответ — исключение из общего envelope
-// {"data":..., "meta":...}: у служебного маршрута свой короткий формат.
-// Readiness с ping-ом пяти схем добавим вместе со слоем db.
+// RegisterHealth adds GET /healthz — the liveness check: the process answers,
+// dependencies (the database) are not checked. The response is an exception to the
+// common {"data":..., "meta":...} envelope: a service route has its own short format.
+// Readiness with a ping of the five schemas comes with the db layer.
 func RegisterHealth(r gin.IRoutes) {
 	r.GET(HealthPath, func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})

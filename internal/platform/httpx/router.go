@@ -9,14 +9,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Options — настройки создаваемого движка.
+// Options configures the engine being created.
 type Options struct {
 	Logger *slog.Logger
-	Dev    bool // подробные логи gin и debug-уровень
+	Dev    bool // verbose gin logs and debug level
 }
 
-// NewRouter создаёт движок gin без стандартного логгера: access-лог и паники
-// пишутся в slog. Режим разработки включает отладочные сообщения gin о маршрутах.
+// NewRouter creates a gin engine without the standard logger: the access log and
+// panics go to slog. Development mode enables gin's debug messages about the routes.
 func NewRouter(o Options) *gin.Engine {
 	logger := o.Logger
 	if logger == nil {
@@ -30,10 +30,10 @@ func NewRouter(o Options) *gin.Engine {
 	}
 
 	engine := gin.New()
-	// 405 вместо 404, когда путь известен, но метод другой.
+	// 405 instead of 404 when the path is known but the method differs.
 	engine.HandleMethodNotAllowed = true
-	// Доверять X-Forwarded-For пока некому: список прокси (API_TRUSTED_PROXIES) появится
-	// вместе с лимитером по IP. Пока заголовок клиента не влияет на ClientIP.
+	// There is nobody to trust X-Forwarded-For yet: the proxy list (API_TRUSTED_PROXIES)
+	// comes together with the per-IP limiter. For now the client header cannot affect ClientIP.
 	if err := engine.SetTrustedProxies(nil); err != nil {
 		logger.Error("настраиваю доверенные прокси", slog.Any("ошибка", err))
 	}
@@ -42,8 +42,8 @@ func NewRouter(o Options) *gin.Engine {
 	return engine
 }
 
-// RequestLog пишет каждый запрос: метод, путь, совпавший маршрут, статус и длительность.
-// Служебные маршруты уходят в debug, чтобы liveness-пробы не засоряли лог.
+// RequestLog writes every request: method, path, matched route, status and duration.
+// Service routes go to debug so that liveness probes do not pollute the log.
 func RequestLog(l *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
@@ -64,9 +64,9 @@ func RequestLog(l *slog.Logger) gin.HandlerFunc {
 	}
 }
 
-// RecoverToLog перехватывает панику обработчика: пишет в лог саму панику и стек,
-// клиенту — 500. Тело ошибки в формате problem+json появится вместе с остальными
-// ошибками API, сейчас у паники только голый статус.
+// RecoverToLog catches a handler panic: it logs the panic and its stack, the client
+// gets 500. The problem+json error body comes with the other API errors, for now a
+// panic only returns the bare status.
 func RecoverToLog(l *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {

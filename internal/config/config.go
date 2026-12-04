@@ -1,8 +1,8 @@
-// Package config читает настройки приложения: флаги командной строки, переменные
-// окружения и файл .env.
+// Package config reads application settings: command line flags, environment
+// variables and the .env file.
 //
-// Приоритет значения: флаг > переменная окружения > .env > значение по умолчанию.
-// Имен БД в этом пакете пока нет — подключение к azerothcore появится на следующем этапе.
+// Value precedence: flag > environment variable > .env > default. Database names are
+// not part of this package — the azerothcore connection appears in a later stage.
 package config
 
 import (
@@ -17,7 +17,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// Настройки по умолчанию: без .env и переменных API слушаем только localhost.
+// Default settings: without .env and environment variables we listen on localhost only.
 const (
 	DefaultEnvFile = ".env"
 	DefaultHost    = "127.0.0.1"
@@ -25,7 +25,7 @@ const (
 	DefaultDev     = false
 )
 
-// Имена переменных окружения (и, соответственно, ключей в .env).
+// Environment variable names (and, correspondingly, .env keys).
 const (
 	EnvHost      = "API_HOST"
 	EnvPort      = "API_PORT"
@@ -33,7 +33,7 @@ const (
 	EnvDev       = "API_DEV"
 )
 
-// LogFormat — формат access-лога: человекочитаемый text или машинный json.
+// LogFormat is the access log format: human readable text or machine readable json.
 type LogFormat string
 
 const (
@@ -41,30 +41,31 @@ const (
 	LogJSON LogFormat = "json"
 )
 
-// DefaultLogFormat — формат по умолчанию; json подключим позже вместе с централизованным логом.
+// DefaultLogFormat is the default format; json comes later with centralized logging.
 const DefaultLogFormat = LogText
 
-// Config — настройки HTTP-сервера.
+// Config holds the HTTP server settings.
 type Config struct {
-	Host      string    // IP или хостнейм, на котором слушаем
-	Port      int       // TCP-порт
-	LogFormat LogFormat // формат логов
-	Dev       bool      // режим разработки: подробные логи gin и debug-уровень
+	Host      string    // IP or hostname we listen on
+	Port      int       // TCP port
+	LogFormat LogFormat // log format
+	Dev       bool      // development mode: verbose gin logs and debug level
 }
 
-// Addr — адрес для http.Server в форме, которую понимает net.Listen.
+// Addr is the address for http.Server in a form net.Listen understands.
 func (c Config) Addr() string {
 	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }
 
-// Overrides — значения из флагов командной строки. Пустое поле означает «флаг не задан».
+// Overrides holds command line flag values. An empty field means "flag not set".
 type Overrides struct {
 	Host string
 	Port int
 }
 
-// Resolve читает .env (обязателен, если envFileSet — то есть флаг --env-file задан вручную),
-// затем переменные окружения и в конце применяет флаги. Все ошибки валидации собираются вместе.
+// Resolve reads .env (required when envFileSet, i.e. the --env-file flag was given
+// explicitly), then environment variables and finally applies flags. All validation
+// errors are collected together.
 func Resolve(envFile string, envFileSet bool, o Overrides) (*Config, error) {
 	if err := readDotEnv(envFile, envFileSet); err != nil {
 		return nil, err
@@ -78,7 +79,7 @@ func Resolve(envFile string, envFileSet bool, o Overrides) (*Config, error) {
 	return cfg, nil
 }
 
-// readDotEnv загружает .env, не перекрывая уже установленные переменные окружения.
+// readDotEnv loads .env without overriding environment variables that are already set.
 func readDotEnv(path string, required bool) error {
 	if path == "" {
 		path = DefaultEnvFile
@@ -95,7 +96,7 @@ func readDotEnv(path string, required bool) error {
 	return nil
 }
 
-// fromEnv читает переменные окружения поверх значений по умолчанию.
+// fromEnv reads environment variables on top of the default values.
 func fromEnv() (*Config, []string) {
 	cfg := &Config{
 		Host:      DefaultHost,
@@ -148,7 +149,7 @@ func fromEnv() (*Config, []string) {
 	return cfg, problems
 }
 
-// applyTo перекрывает значения конфига флагами; некорректное значение флага не применяется.
+// applyTo overrides config values with flags; an invalid flag value is not applied.
 func (o Overrides) applyTo(cfg *Config) []string {
 	var problems []string
 
@@ -160,7 +161,7 @@ func (o Overrides) applyTo(cfg *Config) []string {
 		}
 	}
 
-	// Порт 0 — «флаг не задан»: настоящий порт 0 всё равно невалиден.
+	// Port 0 means "flag not set": a real port 0 is invalid anyway.
 	if o.Port != 0 {
 		if err := validatePort(o.Port); err != nil {
 			problems = append(problems, fmt.Sprintf("--port=%d: %v", o.Port, err))
@@ -172,8 +173,9 @@ func (o Overrides) applyTo(cfg *Config) []string {
 	return problems
 }
 
-// validateHost проверяет IP-адрес или хостнейм. Порт здесь не разрешён: он задаётся отдельно.
-// IPv6 с областью вида fe80::1%eth0 не поддерживается — обычно достаточно обычного адреса.
+// validateHost checks an IP address or a hostname. A port is not allowed here: it is
+// configured separately. IPv6 with a zone such as fe80::1%eth0 is unsupported — a plain
+// address is usually enough.
 func validateHost(v string) error {
 	v = strings.TrimSpace(v)
 	if v == "" {

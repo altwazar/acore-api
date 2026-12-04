@@ -10,18 +10,18 @@ import (
 	"time"
 )
 
-// Таймауты HTTP-сервера: защищают от медленных клиентов и висящих соединений.
+// HTTP server timeouts: they protect against slow clients and hanging connections.
 const (
 	ReadHeaderTimeout = 5 * time.Second
 	ReadTimeout       = 15 * time.Second
 	WriteTimeout      = 30 * time.Second
 	IdleTimeout       = 90 * time.Second
 
-	// ShutdownTimeout — сколько ждём завершения активных запросов при остановке.
+	// ShutdownTimeout is how long we wait for in-flight requests during shutdown.
 	ShutdownTimeout = 10 * time.Second
 )
 
-// NewServer оборачивает обработчик в http.Server с таймаутами.
+// NewServer wraps the handler in an http.Server with timeouts.
 func NewServer(addr string, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,
@@ -33,11 +33,11 @@ func NewServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
-// Serve принимает соединения на ln, пока не завершится ctx: по сигналу сервер перестаёт
-// принимать новые соединения и дожидается текущих (не дольше ShutdownTimeout).
+// Serve accepts connections on ln until ctx is done: on a signal the server stops
+// accepting new connections and waits for the current ones (no longer than ShutdownTimeout).
 //
-// Listener создаёт вызывающий код: занятый порт виден сразу до readiness-лога,
-// а тесты могут взять свободный порт (127.0.0.1:0).
+// The caller creates the listener: a busy port is reported before the readiness log,
+// and tests can take a free port (127.0.0.1:0).
 func Serve(ctx context.Context, ln net.Listener, srv *http.Server, l *slog.Logger) error {
 	if l == nil {
 		l = slog.Default()

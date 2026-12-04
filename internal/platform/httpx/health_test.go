@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newTestRouter собирает движок с health-маршрутом и тихим логгером.
+// newTestRouter builds an engine with the health route and a quiet logger.
 func newTestRouter() *gin.Engine {
 	r := NewRouter(Options{Logger: quietLogger()})
 	RegisterHealth(r)
@@ -41,14 +41,14 @@ func TestHealthzUnknownMethodAndPath(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, HealthPath, nil))
-	require.Equal(t, http.StatusMethodNotAllowed, w.Code, "метод у служебного маршрута только GET")
+	require.Equal(t, http.StatusMethodNotAllowed, w.Code, "a service route only accepts GET")
 
 	require.Equal(t, http.StatusNotFound, get(r, "/nope").Code)
-	require.Equal(t, http.StatusNotFound, get(r, "/health").Code, "другого написания health не существует")
+	require.Equal(t, http.StatusNotFound, get(r, "/health").Code, "there is no other spelling of health")
 }
 
 func TestHealthzDoesNotRequireTrailingSlash(t *testing.T) {
-	// RedirectTrailingSlash по умолчанию в gin: /healthz/ -> 301 на /healthz.
+	// RedirectTrailingSlash is on by default in gin: /healthz/ -> 301 to /healthz.
 	w := get(newTestRouter(), HealthPath+"/")
 	require.Equal(t, http.StatusMovedPermanently, w.Code)
 	require.Equal(t, HealthPath, w.Header().Get("Location"))
@@ -56,7 +56,7 @@ func TestHealthzDoesNotRequireTrailingSlash(t *testing.T) {
 
 func TestRecoveredPanicReturns500(t *testing.T) {
 	r := NewRouter(Options{Logger: quietLogger()})
-	r.GET("/boom", func(*gin.Context) { panic("проверка recovery") })
+	r.GET("/boom", func(*gin.Context) { panic("recovery check") })
 
 	w := get(r, "/boom")
 	require.Equal(t, http.StatusInternalServerError, w.Code)

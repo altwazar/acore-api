@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestServeRealServer — смоук-тест на настоящем HTTP-сервере: listener на свободном
-// порту, живой запрос, корректная остановка по отмене ctx и освобождение порта.
+// TestServeRealServer is a smoke test against a real HTTP server: a listener on a free
+// port, a live request, a correct shutdown when ctx is cancelled and the port released.
 func TestServeRealServer(t *testing.T) {
 	engine := newTestRouter()
 
@@ -37,12 +37,12 @@ func TestServeRealServer(t *testing.T) {
 	cancel()
 	select {
 	case err := <-done:
-		require.NoError(t, err, "корректная остановка не должна давать ошибку")
+		require.NoError(t, err, "a clean shutdown must not return an error")
 	case <-time.After(5 * time.Second):
-		t.Fatal("сервер не остановился после отмены контекста")
+		t.Fatal("the server did not stop after the context was cancelled")
 	}
 
-	// порт освобождён: на него можно снова сесть
+	// the port is released: we can bind it again
 	rebind, err := net.Listen("tcp", addr)
 	require.NoError(t, err)
 	require.NoError(t, rebind.Close())
@@ -53,7 +53,7 @@ func TestServeReturnsListenError(t *testing.T) {
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	require.NoError(t, ln.Close()) // listener уже закрыт — Serve должен вернуть ошибку
+	require.NoError(t, ln.Close()) // the listener is already closed — Serve must return an error
 
 	err = Serve(context.Background(), ln, srv, quietLogger())
 	require.Error(t, err)

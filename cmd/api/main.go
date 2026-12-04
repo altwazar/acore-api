@@ -1,8 +1,8 @@
-// Command api — REST API поверх баз WotLK-сервера на AzerothCore.
+// Command api is a REST API over the databases of an AzerothCore WotLK server.
 //
-// Источник данных — схемы acore_auth, acore_characters, acore_playerbots, acore_world
-// и справочная база aowow. На этапе 1 реализованы конфигурация, HTTP-сервер и служебный
-// GET /healthz; остальные маршруты добавляются по этапам плана.
+// Data comes from the acore_auth, acore_characters, acore_playerbots and acore_world
+// schemas plus the reference aowow database. Stage 1 provides configuration, the HTTP
+// server and the service GET /healthz; the remaining routes are added stage by stage.
 package main
 
 import (
@@ -21,11 +21,11 @@ import (
 	"acore-api/internal/platform/httpx"
 )
 
-// version подставляется при сборке (make build, -ldflags -X main.version=...);
-// при go run остаётся dev.
+// version is injected at build time (make build, -ldflags -X main.version=...);
+// under go run it stays dev.
 var version = "dev"
 
-// description — верхняя часть вывода --help.
+// description is the upper part of the --help output.
 const description = `acore-api — REST API поверх баз WotLK-сервера на AzerothCore.
 
 Данные читаются из схем acore_auth, acore_characters, acore_playerbots, acore_world
@@ -63,7 +63,7 @@ func main() {
 	}
 }
 
-// run — точка входа, вынесенная ради тестов вывода --help и разбора флагов.
+// run is the entry point, extracted so that --help output and flag parsing can be tested.
 func run(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -75,7 +75,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		showVersion = fs.Bool("version", false, "показать версию и выйти")
 	)
 
-	// Текст помощи — на stdout, сообщения об ошибках разбора — на stderr.
+	// Help text goes to stdout, parse errors go to stderr.
 	printUsage := func(w io.Writer) {
 		fs.SetOutput(w)
 		fmt.Fprint(w, description)
@@ -87,12 +87,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return nil // помощь уже напечатана
+			return nil // help has already been printed
 		}
 		return fmt.Errorf("разбираю аргументы: %w", err)
 	}
 
-	// fs.Visit обходит только те флаги, которые действительно задали.
+	// fs.Visit only visits the flags that were actually set.
 	envFileSet := false
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "env-file" {
