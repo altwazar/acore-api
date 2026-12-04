@@ -11,7 +11,7 @@ TEST_DB_HOST      := 127.0.0.1
 TEST_DB_USER      := acore
 TEST_DB_PASSWORD  := acore
 
-.PHONY: run build fmt vet lint test testdb testdb-logs testdb-down testdb-reset seed test-integration
+.PHONY: run build fmt vet lint test testdb testdb-logs testdb-down testdb-reset seed schema test-integration verify-schema
 
 run:
 	$(GO) run ./cmd/api
@@ -52,6 +52,18 @@ testdb-reset:
 # tables to fill, see scripts/seed.sh.
 seed:
 	@DB_CONTAINER_NAME=$(DB_CONTAINER_NAME) DB_PORT=$(DB_TEST_PORT) ./scripts/seed.sh
+
+# Structure of the test database: production snapshot -> db/schema -> testdb.
+# dump-schema needs RESEARCH_DB_HOST/USER/PASSWORD of the research login (SELECT only);
+# schema then normalizes the dumps into db/schema, verify-schema compares both sides.
+dump-schema:
+	./scripts/dump-schema.sh
+
+schema:
+	./scripts/prep-schema.sh
+
+verify-schema:
+	@DB_CONTAINER_NAME=$(DB_CONTAINER_NAME) DB_ROOT_PASSWORD=$(TEST_DB_PASSWORD) ./scripts/verify-schema.sh
 
 test-integration:
 	@test -n "$(TEST_DB_HOST)" || { echo "нужен testdb: make testdb"; exit 1; }
