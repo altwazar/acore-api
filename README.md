@@ -68,16 +68,35 @@ curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs
 ```sh
 make testdb          # start the container (or reuse it) and wait until it is ready
 make testdb-down     # stop it, the volume with the data is kept
-make testdb-reset    # remove the container and the volume, schemas are re-created from testdata/init
+make testdb-reset    # remove the container and the volume (structure + data)
 make testdb-logs     # container logs
 make seed            # load testdata/seed/*.sql (no seeds yet)
 ./scripts/testdb.sh exec   # mysql shell inside the container
 ```
 
-Контейнер `acore-api-testdb`, образ `mysql:8.4`, адрес `127.0.0.1:3307`, том
-`acore-api-testdb-data-3307`. Из `testdata/init/01-schemas.sql` создаются пять пустых
-схем и пользователь `acore` только с `SELECT` — записи в тестах падают сами. Таблицы
-появятся вместе со следующим этапом, когда `db/schema/*.sql` будут собраны из реальных DDL.
+Контейнер `acore-api-testdb`, образ `mysql:8.4` (та же версия сервера, что на боевом
+AzerothCore), адрес `127.0.0.1:3307`, том `acore-api-testdb-data-3307`. Из
+`testdata/init/01-schemas.sql` создаются пять схем (charset/collation — как на боевом) и
+пользователь `acore` только с `SELECT` — записи в тестах падают сами. На свежий том один
+раз загружается структура из `db/schema/*.sql` — 693 таблицы, слепок боевой БД без
+данных; при повторных `make testdb` она не трогается, сиды переживают перезапуск.
+
+## Структура тест-БД и эталонный слепок
+
+`db/schema/*.sql` — отнормализованный DDL-слепок боевой БД (только таблицы, без данных).
+Это эталон: он не подгоняется под код, тесты или генераторы (см. AGENTS.md).
+
+```sh
+make dump-schema     # mysqldump --no-data боевой БД -> discovery/schema/ (не в git)
+make schema          # discovery/schema -> db/schema ( qualified имена, CREATE DATABASE )
+make verify-schema   # сверка тест-БД с боевой: diff DDL + fingerprint information_schema
+```
+
+Для `dump-schema`/`verify-schema` нужны `RESEARCH_DB_HOST/PORT/USER/PASSWORD` —
+исследовательский доступ к боевому MySQL (только SELECT), пароль только из окружения.
+Сверка сравнивает дампы, снятые одним и тем же клиентом (mysqldump 8.4 из образа
+`mysql:8.4`), и отпечатки `information_schema` (колонки, индексы, движки, коллизии);
+последний прогон — ноль расхождений на всех пяти схемах.
 
 ## Команды
 
@@ -90,10 +109,13 @@ make seed            # load testdata/seed/*.sql (no seeds yet)
 | `make test-integration` | тесты против тест-БД (`make testdb`), переменные `TEST_DB_*` |
 | `make fmt` | `gofmt -w .` |
 | `make testdb` | тест-БД в podman, см. раздел «Тест-БД» |
+| `make dump-schema` | слепок структуры боевой БД в `discovery/schema/` |
+| `make schema` | нормализация слепка в `db/schema/` |
+| `make verify-schema` | проверка структуры тест-БД против боевой |
 
-`make sqlc` и `make schema` появятся вместе со следующим этапом.
+`make sqlc` появится вместе со следующим этапом.
 
-## Структура этапа 2
+## Структура проекта
 
 ```
 cmd/api/main.go                  wire: флаги -> конфигурация -> база -> httpx
@@ -102,8 +124,10 @@ internal/config/                 флаги + .env + переменные окр
 internal/platform/db/            пул MySQL, ping, проверка наличия пяти схем
 internal/platform/httpx/         движок gin, access-лог в slog, /healthz, /readyz,
                                  ошибки RFC 9457, остановка сервера
-testdata/init/                   пустые схемы для тест-БД
-scripts/testdb.sh                podman-контейнер с MySQL 8.4
+db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
+testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
+scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
+scripts/{dump,prep,verify}-schema.sh  слепок, нормализация и сверка структуры
 examples/curl.sh                 проверка контракта против запущенного API
 ```
 

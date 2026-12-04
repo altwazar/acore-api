@@ -29,14 +29,31 @@ internal/catalog/            enum-словари (discovery/gaps.md §5) + кэ�
 internal/characters/         handler.go service.go repository.go dto.go *_test.go
 internal/{guilds,arena,talents,equipment,quests,achievements,progression}/
 db/queries/*.sql             SQL для sqlc
-db/schema/*.sql              нормализованные DDL (генерируются scripts/prep-schema.sh, не править руками)
+db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры боевой БД (см. ниже), не править руками
 db/gen/                      сгенерированный sqlc-код
 openapi.yaml  docs/api.md  examples/curl.sh
-scripts/{prep-schema.sh,testdb.sh,seed.sh}  testdata/{init,seed}/*.sql
+scripts/{dump,prep,verify}-schema.sh  scripts/{testdb.sh,seed.sh}  testdata/{init,seed}/*.sql
 Makefile  sqlc.yaml
 ```
 
 Пакеты по фичам, слои внутри фичи: `handler -> service -> repository (интерфейс) -> db/gen`.
+
+## Структура БД: db/schema заморожен
+
+`db/schema/*.sql` (5 файлов, по одному на схему) - нормализованный mysqldump-слепок боевой
+БД (693 таблицы, только таблицы, без данных): `CREATE DATABASE IF NOT EXISTS` с боевыми
+charset/collation, все таблицы qualified (`<db>`.`<table>`), `AUTO_INCREMENT=` боевым
+счётчикам. Сгенерирован `scripts/prep-schema.sh` из дампов `discovery/schema/` (сырьё, в git
+не коммитится) и проверен `scripts/verify-schema.sh` - структура тест-БД побайтово совпадает
+с боевой (diff дампов одним клиентом mysqldump 8.4 + fingerprint information_schema).
+
+Правило: слепок заморожен - `db/schema/` больше никогда не править и не подгонять под код,
+тесты или генераторы (в т.ч. под парсер sqlc: CHECK, generated columns, FULLTEXT - если
+генератор спотыкается, обходить на уровне запросов/конфига sqlc, не структуры). Пересобирать
+`db/schema/` только из свежего дампа боевой БД (`make dump-schema && make schema &&
+make verify-schema`). Правки дампа в `prep-schema.sh` - только исключения для парсера, с комментарием.
+`testdata/init/01-schemas.sql` создаёт схемы с теми же charset/collation; том тест-БД
+первично загружает `db/schema/` (в сессии `+00:00`, иначе timestamp-дефолты съедут).
 
 ## Конвенции API
 
@@ -62,10 +79,14 @@ Makefile  sqlc.yaml
 - `make run` - запуск API (нужен `.env`), `make build` - сборка в `bin/`.
 - `make vet`, `make lint` (go vet + gofmt -l проверка), `make test` (юниты), `make test-integration` (нужен `TEST_DB_HOST`).
 - `make testdb` - поднять тест-БД в podman (контейнер `acore-api-testdb`, mysql:8.4, `127.0.0.1:3307`,
-  пользователь `acore`/`acore` только SELECT). Сейчас это 5 пустых схем из `testdata/init/`, позже - таблицы из `db/schema/`.
+  пользователь `acore`/`acore` только SELECT). На свежий том схемы из `testdata/init/` + структура из
+  `db/schema/` (693 таблиц); при повторных запусках структура и сиды не трогаются.
   `make testdb-down` / `testdb-reset` - остановить / удалить вместе с томом, `make testdb-logs` - журнал,
   `./scripts/testdb.sh exec` - mysql-шелл. `make seed` - залить сиды из `testdata/seed/`.
-- `make sqlc` - перегенерировать `db/gen`, `make schema` - пересобрать `db/schema/` из `discovery/schema/`.
+- Структура БД: `make dump-schema` (сырой дамп боевой в `discovery/schema/`, переменные `RESEARCH_DB_*`
+  из окружения), `make schema` (нормализация в `db/schema/`), `make verify-schema` (сверка тест-БД с боевой,
+  расхождений быть не должно). `db/schema` заморожен - см. раздел "Структура БД".
+- `make sqlc` - перегенерировать `db/gen`.
 - Проверка контракта против запущенного API: `./examples/curl.sh`.
 
 CI нет, всё локально через Makefile.
