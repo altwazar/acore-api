@@ -11,7 +11,8 @@ TEST_DB_HOST      := 127.0.0.1
 TEST_DB_USER      := acore
 TEST_DB_PASSWORD  := acore
 
-.PHONY: run build fmt vet lint test testdb testdb-logs testdb-down testdb-reset seed schema test-integration verify-schema
+.PHONY: run build fmt vet lint test testdb testdb-logs testdb-down testdb-reset seed seed-gen \
+	dump-schema schema test-integration verify-schema
 
 run:
 	$(GO) run ./cmd/api
@@ -48,10 +49,15 @@ testdb-down:
 testdb-reset:
 	@DB_CONTAINER_NAME=$(DB_CONTAINER_NAME) DB_PORT=$(DB_TEST_PORT) ./scripts/testdb.sh reset
 
-# Loads testdata/seed/*.sql into the test database. Seeds appear as soon as there are
-# tables to fill, see scripts/seed.sh.
+# Loads testdata/seed/*.sql into the test database. Fixtures of the endpoint data, see
+# scripts/seed.sh and testdata/seed/README.md.
 seed:
 	@DB_CONTAINER_NAME=$(DB_CONTAINER_NAME) DB_PORT=$(DB_TEST_PORT) ./scripts/seed.sh
+
+# Regenerates the fixtures from the research database. Needs RESEARCH_DB_HOST/USER/PASSWORD
+# of the research login (SELECT only); the row set itself is the committed manifest.
+seed-gen:
+	./scripts/make-seed.sh
 
 # Structure of the test database: production snapshot -> db/schema -> testdb.
 # dump-schema needs RESEARCH_DB_HOST/USER/PASSWORD of the research login (SELECT only);

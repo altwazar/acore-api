@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Loads testdata/seed/*.sql into the test database of the acore-api-testdb container.
 #
-# Seeds appear together with the tables they fill: the DDL comes from db/schema in the
-# sqlc stage, so for now the directory may be empty and the script only checks that the
-# database is up.
+# The fixtures are minimal sets of rows taken from the research database by
+# scripts/make-seed.sh (see testdata/seed/README.md), so they are loaded after the structure
+# from db/schema. They are plain INSERT statements with explicit ids: loading them twice into
+# the same database reports a duplicate key, use "make testdb-reset" for a clean base.
 set -euo pipefail
 
 CONTAINER=${DB_CONTAINER_NAME:-acore-api-testdb}

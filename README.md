@@ -2,9 +2,10 @@
 
 REST API поверх баз WotLK-сервера на [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk).
 
-Проект на этапе 2: репозиторий, конфигурация, HTTP-сервер, доступ к MySQL и служебные
-`GET /healthz` / `GET /readyz`. Endpoint-ы по персонажам, гильдиям, квестам и остальным
-данным добавляются по этапам плана.
+Проект на этапе 4: репозиторий, конфигурация, HTTP-сервер, доступ к MySQL и служебные
+`GET /healthz` / `GET /readyz`. Идёт подготовка `GET /api/v1/characters`: источники данных
+всех полей и запросы с фильтрами зафиксированы в `discovery/endpoint/api/v1/characters/`,
+для тест-БД сделаны фикстуры `testdata/seed/`. Сам endpoint появится на следующем этапе.
 
 ## Запуск
 
@@ -70,7 +71,8 @@ make testdb          # start the container (or reuse it) and wait until it is re
 make testdb-down     # stop it, the volume with the data is kept
 make testdb-reset    # remove the container and the volume (structure + data)
 make testdb-logs     # container logs
-make seed            # load testdata/seed/*.sql (no seeds yet)
+make seed            # load testdata/seed/*.sql (fixture rows, see testdata/seed/README.md)
+make seed-gen        # regenerate those fixtures from the research database
 ./scripts/testdb.sh exec   # mysql shell inside the container
 ```
 
@@ -80,6 +82,12 @@ AzerothCore), адрес `127.0.0.1:3307`, том `acore-api-testdb-data-3307`. 
 пользователь `acore` только с `SELECT` — записи в тестах падают сами. На свежий том один
 раз загружается структура из `db/schema/*.sql` — 693 таблицы, слепок боевой БД без
 данных; при повторных `make testdb` она не трогается, сиды переживают перезапуск.
+
+Фикстуры `testdata/seed/*.sql` — минимальная выборка из боевой базы, достаточная для полей и
+фильтров списка персонажей (35 аккаунтов, 51 персонаж, 21 гильдия, 105 рангов, 48 членств,
+824 таланта). Получает их `make seed-gen` из `testdata/seed/manifest.tsv` (тот же
+исследовательский доступ, пароль из окружения); правила покрытия и отсутствие секретов —
+в `testdata/seed/README.md`, проверка — `discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`.
 
 ## Структура тест-БД и эталонный слепок
 
@@ -109,6 +117,8 @@ make verify-schema   # сверка тест-БД с боевой: diff DDL + fi
 | `make test-integration` | тесты против тест-БД (`make testdb`), переменные `TEST_DB_*` |
 | `make fmt` | `gofmt -w .` |
 | `make testdb` | тест-БД в podman, см. раздел «Тест-БД» |
+| `make seed` | загрузка фикстур `testdata/seed/*.sql` в тест-БД |
+| `make seed-gen` | перегенерация фикстур из боевой БД по `testdata/seed/manifest.tsv` |
 | `make dump-schema` | слепок структуры боевой БД в `discovery/schema/` |
 | `make schema` | нормализация слепка в `db/schema/` |
 | `make verify-schema` | проверка структуры тест-БД против боевой |
@@ -126,8 +136,13 @@ internal/platform/httpx/         движок gin, access-лог в slog, /healt
                                  ошибки RFC 9457, остановка сервера
 db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
 testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
+testdata/seed/                   фикстуры тест-БД (51 персонаж, 21 гильдия) + manifest.tsv
 scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
+scripts/seed.sh                  загрузка фикстур в тест-БД
+scripts/make-seed.sh             выгрузка фикстур из боевой БД (без секретов и хэшей)
 scripts/{dump,prep,verify}-schema.sh  слепок, нормализация и сверка структуры
+discovery/endpoint/              SQL-доказательства по каждому endpoint-у (структура схем,
+                                 откуда поля, план и стоимость запроса)
 examples/curl.sh                 проверка контракта против запущенного API
 ```
 
