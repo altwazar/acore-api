@@ -1,0 +1,54 @@
+package httpx
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+// problemRouter answers /missing through AbortProblem and has a second handler after it,
+// so the test can see that the chain really stops.
+func problemRouter(status int, title, detail string) *gin.Engine {
+	r := NewRouter(Options{Logger: quietLogger()})
+	r.GET("/missing",
+		func(c *gin.Context) { AbortProblem(c, status, title, detail) },
+		func(c *gin.Context) { c.String(http.StatusTeapot, "handler after AbortProblem") },
+	)
+	return r
+}
+
+func TestProblemBodyIsRFC9457(t *testing.T) {
+	w := get(problemRouter(http.StatusNotFound, "", "Персонаж с id 42 не найден"), "/missing")
+
+	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Equal(t, ProblemContentType+"; charset=utf-8", w.Header().Get("Content-Type"))
+
+	var body Problem
+	require.NoError(t, decodeJSON(w, &body))
+	require.Equal(t, "about:blank", body.Type)
+	require.Equal(t, "Not Found", body.Title, "the title falls back to the status text")
+	require.Equal(t, http.StatusNotFound, body.Status)
+	require.Equal(t, "Персонаж с id 42 не найден", body.Detail)
+	require.Equal(t, "/missing", body.Instance)
+}
+
+func TestProblemStopsTheChain(t *testing.T) {
+	w := get(problemRouter(http.StatusBadRequest, "Bad Request", "плохой параметр"), "/missing")
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.NotContains(t, w.Body.String(), "handler after AbortProblem")
+
+	var body Problem
+	require.NoError(t, decodeJSON(w, &body))
+	require.Equal(t, "Bad Request", body.Title)
+}
+
+func TestProblemOmitsEmptyFields(t *testing.T) {
+	w := get(problemRouter(http.StatusInternalServerError, "", ""), "/missing")
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.NotContains(t, w.Body.String(), "detail")
+	require.NotContains(t, w.Body.String(), "null")
+}

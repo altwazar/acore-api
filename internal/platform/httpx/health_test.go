@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -26,6 +27,11 @@ func get(r *gin.Engine, path string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 	return w
+}
+
+// decodeJSON reads a response body as JSON.
+func decodeJSON(w *httptest.ResponseRecorder, target any) error {
+	return json.Unmarshal(w.Body.Bytes(), target)
 }
 
 func TestHealthzSucceeds(t *testing.T) {

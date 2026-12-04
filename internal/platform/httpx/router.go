@@ -43,14 +43,15 @@ func NewRouter(o Options) *gin.Engine {
 }
 
 // RequestLog writes every request: method, path, matched route, status and duration.
-// Service routes go to debug so that liveness probes do not pollute the log.
+// Service routes go to debug so that liveness and readiness probes do not pollute the
+// log; a failing readiness check still logs a warning of its own.
 func RequestLog(l *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
 
 		level := slog.LevelInfo
-		if c.FullPath() == HealthPath {
+		if route := c.FullPath(); route == HealthPath || route == ReadyPath {
 			level = slog.LevelDebug
 		}
 
