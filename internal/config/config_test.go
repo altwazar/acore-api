@@ -15,7 +15,7 @@ import (
 // HTTP settings need it to reach the point where they check the listener address.
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev} {
+	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev, EnvDefaultLocale} {
 		t.Setenv(name, "")
 		require.NoError(t, os.Unsetenv(name))
 	}
@@ -59,6 +59,22 @@ func TestResolveDefaults(t *testing.T) {
 	require.Equal(t, LogText, cfg.LogFormat)
 	require.False(t, cfg.Dev)
 	require.Equal(t, "127.0.0.1:8080", cfg.Addr())
+	require.Equal(t, DefaultLocale, cfg.DefaultLocale)
+}
+
+// The locale fallback is validated when the settings are read: a typo in .env stops
+// the start instead of turning every request without ?locale= into a 400.
+func TestDefaultLocale(t *testing.T) {
+	clearEnv(t)
+	t.Setenv(EnvDefaultLocale, "ruRU")
+	cfg, err := Resolve("", false, Overrides{})
+	require.NoError(t, err)
+	require.Equal(t, "ruRU", cfg.DefaultLocale)
+
+	t.Setenv(EnvDefaultLocale, "xxYY")
+	_, err = Resolve("", false, Overrides{})
+	require.ErrorContains(t, err, EnvDefaultLocale)
+	require.ErrorContains(t, err, "xxYY")
 }
 
 func TestReadsDotEnv(t *testing.T) {

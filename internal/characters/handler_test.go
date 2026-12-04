@@ -1,0 +1,138 @@
+package characters
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"acore-api/internal/platform/httpx"
+)
+
+func testLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelError}))
+}
+
+// handlerRouter mounts the feature the way app.go does, so the test checks the same
+// route the contract promises.
+func handlerRouter(repo Repository, defaultLocale string) *gin.Engine {
+	r := httpx.NewRouter(httpx.Options{Logger: testLogger()})
+	NewHandler(NewService(repo), defaultLocale, testLogger()).Register(r)
+	return r
+}
+
+func getRoute(r *gin.Engine, target string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+	return w
+}
+
+func decodeBody(t *testing.T, w *httptest.ResponseRecorder) map[string]json.RawMessage {
+	t.Helper()
+	var body map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	return body
+}
+
+func TestHandlerListJSONContract(t *testing.T) {
+	repo := &fakeRepository{
+		total: 51,
+		rows: []Row{
+			{ID: 2507, Name: "Keles", Level: 31, Gender: 1, Race: 4, Class: 11, GuildID: 21, GuildName: "Restless Fools", HasGuild: true, IsBot: false},
+			{ID: 2501, Name: "Newbie", Level: 1, Gender: 0, Race: 2, Class: 4, HasGuild: false, IsBot: true},
+		},
+	}
+
+	w := getRoute(handlerRouter(repo, "enUS"), "/api/v1/characters?perPage=2&sort=level&order=desc&locale=ruRU")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "application/json; charset=utf-8", w.Header().Get("Content-Type"))
+
+	body := decodeBody(t, w)
+	require.Contains(t, body, "data")
+	require.Contains(t, body, "meta")
+
+	var meta httpx.ListMeta
+	require.NoError(t, json.Unmarshal(body["meta"], &meta))
+	assert.Equal(t, httpx.ListMeta{Page: 1, PerPage: 2, Total: 51, Locale: "ruRU", Sort: "level", Order: "desc"}, meta)
+
+	var cards []map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body["data"], &cards))
+	require.Len(t, cards, 2)
+
+	// The card keys of the contract, guild present on the first row only.
+	for _, key := range []string{"id", "name", "level", "gender", "genderName", "race", "raceName", "faction", "class", "className", "isBot", "guild"} {
+		assert.Contains(t, cards[0], key)
+	}
+	assert.NotContains(t, cards[1], "guild", "a guild-less card omits the field, it is not null")
+
+	card := cards[0]
+	guildRaw := card["guild"]
+	var guild map[string]any
+	require.NoError(t, json.Unmarshal(guildRaw, &guild))
+	assert.Equal(t, map[string]any{"id": float64(21), "name": "Restless Fools"}, guild)
+
+	assert.JSONEq(t, "2507", string(card["id"]))
+	assert.JSONEq(t, `"Keles"`, string(card["name"]))
+	assert.JSONEq(t, `"NightElf"`, string(card["raceName"]))
+	assert.JSONEq(t, `"Alliance"`, string(card["faction"]))
+	assert.JSONEq(t, `"Druid"`, string(card["className"]))
+	assert.JSONEq(t, `"Female"`, string(card["genderName"]))
+	assert.JSONEq(t, "false", string(card["isBot"]))
+}
+
+func TestHandlerRejectsBadParametersWithProblem(t *testing.T) {
+	repo := &fakeRepository{err: errors.New("запрос не должен доходить до базы")}
+	r := handlerRouter(repo, "enUS")
+
+	for _, target := range []string{
+		"/api/v1/characters?race=22",
+		"/api/v1/characters?perPage=101",
+		"/api/v1/characters?sort=faction",
+		"/api/v1/characters?order=DESC",
+		"/api/v1/characters?locale=xxYY",
+		"/api/v1/characters?isBot=yes",
+	} {
+		w := getRoute(r, target)
+		require.Equalf(t, http.StatusBadRequest, w.Code, "target %s", target)
+		assert.Equal(t, httpx.ProblemContentType+"; charset=utf-8", w.Header().Get("Content-Type"))
+
+		var problem httpx.Problem
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
+		assert.Equal(t, http.StatusBadRequest, problem.Status)
+		assert.NotEmpty(t, problem.Detail, "the detail names the rejected parameter in Russian")
+	}
+	assert.Zero(t, repo.calls, "a rejected request never reaches the data layer")
+}
+
+func TestHandlerDefaultLocale(t *testing.T) {
+	repo := &fakeRepository{total: 0}
+	w := getRoute(handlerRouter(repo, "ruRU"), "/api/v1/characters")
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var meta httpx.ListMeta
+	require.NoError(t, json.Unmarshal(decodeBody(t, w)["meta"], &meta))
+	assert.Equal(t, "ruRU", meta.Locale, "the config default is echoed when ?locale= is absent")
+	assert.Equal(t, 50, meta.PerPage)
+}
+
+func TestHandlerServiceErrorIs500WithoutDetails(t *testing.T) {
+	repo := &fakeRepository{err: errors.New("access denied for user")}
+	w := getRoute(handlerRouter(repo, "enUS"), "/api/v1/characters")
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	var problem httpx.Problem
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
+	assert.NotContains(t, problem.Detail, "access denied", "the database error stays out of the response")
+}
+
+func TestHandlerUnknownRouteIsProblem(t *testing.T) {
+	w := getRoute(handlerRouter(&fakeRepository{}, "enUS"), "/api/v1/character")
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}

@@ -14,6 +14,8 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	gendb "acore-api/db/gen/characters"
+	"acore-api/internal/characters"
 	"acore-api/internal/config"
 	"acore-api/internal/platform/db"
 	"acore-api/internal/platform/httpx"
@@ -32,8 +34,10 @@ const description = `acore-api — REST API поверх баз WotLK-серве
 и справочной базы aowow: персонажи, квесты, предметы, гильдии, команды арены,
 достижения. Авторизация ещё не включена — API открыт.
 
-Текущее состояние (этап 2): настройки HTTP-сервера и доступа к базе, служебные GET /healthz
-и GET /readyz, проверка доступности базы и её пяти схем на старте.
+Текущее состояние (этап 5): настройки HTTP-сервера и доступа к базе, служебные GET /healthz
+и GET /readyz, проверка доступности базы и её пяти схем на старте, список персонажей
+GET /api/v1/characters с пагинацией, фильтрами (guildId, guildName, race, class, gender,
+isBot), сортировкой и локалью.
 
 Примеры:
   cp .env.example .env                    # адрес слушания и доступ к базе
@@ -41,6 +45,7 @@ const description = `acore-api — REST API поверх баз WotLK-серве
   make run                                # go run ./cmd/api с настройками из .env
   api --host 0.0.0.0 --port 8080          # вывод наружу, например из-под podman
   curl http://127.0.0.1:8080/readyz       # проверка, что сервис и база живы
+  curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
 
 Настройки читаются из .env и переменных окружения; приоритет у флага командной строки:
 флаг > переменная окружения > .env > значение по умолчанию.
@@ -50,6 +55,7 @@ const description = `acore-api — REST API поверх баз WotLK-серве
   API_PORT        TCP-порт (по умолчанию 8080)
   API_LOG_FORMAT  формат логов: text или json (по умолчанию text)
   API_DEV         true — отладочные логи gin и debug-уровень (по умолчанию false)
+  API_DEFAULT_LOCALE локаль по умолчанию для ?locale= (по умолчанию enUS)
   DB_HOST         адрес MySQL-сервера azerothcore (обязательно)
   DB_PORT         порт MySQL (по умолчанию 3306)
   DB_USER         пользователь базы (обязательно)
@@ -146,6 +152,12 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 	engine := httpx.NewRouter(httpx.Options{Logger: logger, Dev: cfg.Dev})
 	httpx.RegisterHealth(engine)
 	httpx.RegisterReady(engine, database, logger)
+
+	characters.NewHandler(
+		characters.NewService(characters.NewSQLCRepository(gendb.New(database.Pool()))),
+		cfg.DefaultLocale,
+		logger,
+	).Register(engine)
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()

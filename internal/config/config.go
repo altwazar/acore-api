@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"acore-api/internal/catalog"
 )
 
 // Default settings: without .env and environment variables we listen on localhost only.
@@ -23,14 +25,18 @@ const (
 	DefaultHost    = "127.0.0.1"
 	DefaultPort    = 8080
 	DefaultDev     = false
+
+	// DefaultLocale is enUS: the base columns of the acore_* tables, not a *_locale table.
+	DefaultLocale = "enUS"
 )
 
 // Environment variable names (and, correspondingly, .env keys).
 const (
-	EnvHost      = "API_HOST"
-	EnvPort      = "API_PORT"
-	EnvLogFormat = "API_LOG_FORMAT"
-	EnvDev       = "API_DEV"
+	EnvHost          = "API_HOST"
+	EnvPort          = "API_PORT"
+	EnvLogFormat     = "API_LOG_FORMAT"
+	EnvDev           = "API_DEV"
+	EnvDefaultLocale = "API_DEFAULT_LOCALE"
 )
 
 // LogFormat is the access log format: human readable text or machine readable json.
@@ -46,11 +52,12 @@ const DefaultLogFormat = LogText
 
 // Config holds the HTTP server settings and the database connection.
 type Config struct {
-	Host      string    // IP or hostname we listen on
-	Port      int       // TCP port
-	LogFormat LogFormat // log format
-	Dev       bool      // development mode: verbose gin logs and debug level
-	DB        DBConfig  // azerothcore MySQL server
+	Host          string    // IP or hostname we listen on
+	Port          int       // TCP port
+	LogFormat     LogFormat // log format
+	Dev           bool      // development mode: verbose gin logs and debug level
+	DefaultLocale string    // ?locale= fallback, validated against catalog.Locales
+	DB            DBConfig  // azerothcore MySQL server
 }
 
 // Addr is the address for http.Server in a form net.Listen understands.
@@ -108,10 +115,11 @@ func readDotEnv(path string, required bool) error {
 // fromEnv reads environment variables on top of the default values.
 func fromEnv() (*Config, []string) {
 	cfg := &Config{
-		Host:      DefaultHost,
-		Port:      DefaultPort,
-		LogFormat: DefaultLogFormat,
-		Dev:       DefaultDev,
+		Host:          DefaultHost,
+		Port:          DefaultPort,
+		LogFormat:     DefaultLogFormat,
+		Dev:           DefaultDev,
+		DefaultLocale: DefaultLocale,
 	}
 	var problems []string
 
@@ -152,6 +160,16 @@ func fromEnv() (*Config, []string) {
 			problems = append(problems, fmt.Sprintf("%s=%q, нужны true или false", EnvDev, v))
 		} else {
 			cfg.Dev = dev
+		}
+	}
+
+	if v, ok := os.LookupEnv(EnvDefaultLocale); ok {
+		locale := strings.TrimSpace(v)
+		if !catalog.IsLocale(locale) {
+			problems = append(problems, fmt.Sprintf("%s=%q, доступны: %s",
+				EnvDefaultLocale, v, strings.Join(catalog.Locales, " ")))
+		} else {
+			cfg.DefaultLocale = locale
 		}
 	}
 

@@ -1,0 +1,348 @@
+package characters
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	gendb "acore-api/db/gen/characters"
+)
+
+// Filters are the allowlisted query filters (discovery/endpoint/api/v1/characters/
+// README.md). A nil field means "not filtering"; the values themselves were validated
+// by the service, the repository only maps them to the generated parameters.
+type Filters struct {
+	Race      *uint8
+	Class     *uint8
+	Gender    *uint8
+	GuildID   *int32
+	GuildName *string
+	// IsBot narrows by the bot rule account.username LIKE 'rndbot%'; nil is "all".
+	IsBot *bool
+}
+
+// Row is one character as the data layer returns it, before the catalog dictionaries
+// turn the numeric codes into keys.
+type Row struct {
+	ID        int32
+	Name      string
+	Level     int
+	Gender    uint8
+	Race      uint8
+	Class     uint8
+	GuildID   int32
+	GuildName string
+	HasGuild  bool
+	IsBot     bool
+}
+
+// Repository is the data access contract of the feature; the production implementation
+// calls the sqlc-generated queries, tests use a fake.
+type Repository interface {
+	Count(ctx context.Context, f Filters) (int64, error)
+	// List returns one page ordered by field x order; both come from the allowlist
+	// the service validated, the generated query is chosen by an exact switch.
+	List(ctx context.Context, f Filters, field, order string, limit, offset int) ([]Row, error)
+}
+
+// sqlcRepository implements Repository with the queries generated from
+// db/queries/characters/characters.sql.
+type sqlcRepository struct{ q *gendb.Queries }
+
+func NewSQLCRepository(q *gendb.Queries) Repository { return &sqlcRepository{q: q} }
+
+func nullInt16(v *uint8) sql.NullInt16 {
+	if v == nil {
+		return sql.NullInt16{}
+	}
+	return sql.NullInt16{Int16: int16(*v), Valid: true}
+}
+
+func nullInt32(v *int32) sql.NullInt32 {
+	if v == nil {
+		return sql.NullInt32{}
+	}
+	return sql.NullInt32{Int32: *v, Valid: true}
+}
+
+func nullString(v *string) sql.NullString {
+	if v == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *v, Valid: true}
+}
+
+// nullBot maps the filter onto the generated sql.NullString parameter: the query
+// compares the boolean LIKE expression with the placeholder, and MySQL coerces '1'/'0'
+// to numbers there (the comparison EXECUTE ... USING performed in 02-filters.sql).
+func nullBot(v *bool) sql.NullString {
+	if v == nil {
+		return sql.NullString{}
+	}
+	if *v {
+		return sql.NullString{String: "1", Valid: true}
+	}
+	return sql.NullString{String: "0", Valid: true}
+}
+
+// commonFilters are the six WHERE parameters; sqlc generated the same field set in
+// every Params struct, so one value serves all seventeen queries.
+type commonFilters struct {
+	Race      sql.NullInt16
+	Class     sql.NullInt16
+	Gender    sql.NullInt16
+	GuildID   sql.NullInt32
+	GuildName sql.NullString
+	IsBot     sql.NullString
+}
+
+func filterArgs(f Filters) commonFilters {
+	return commonFilters{
+		Race:      nullInt16(f.Race),
+		Class:     nullInt16(f.Class),
+		Gender:    nullInt16(f.Gender),
+		GuildID:   nullInt32(f.GuildID),
+		GuildName: nullString(f.GuildName),
+		IsBot:     nullBot(f.IsBot),
+	}
+}
+
+func (r *sqlcRepository) Count(ctx context.Context, f Filters) (int64, error) {
+	c := filterArgs(f)
+	return r.q.CountCharacters(ctx, gendb.CountCharactersParams{
+		Race:      c.Race,
+		Class:     c.Class,
+		Gender:    c.Gender,
+		GuildID:   c.GuildID,
+		GuildName: c.GuildName,
+		IsBot:     c.IsBot,
+	})
+}
+
+// list dispatches to the generated query for the validated (field, order) pair. The
+// switch is the second line of the allowlist defense: an unknown field has no branch,
+// even though the service rejects it before the repository is called. One branch per
+// query is inherent to the design: ORDER BY cannot be a placeholder, so the project
+// generated a query per direction instead of building SQL from strings.
+//
+// The generated parameter and row structs are distinct named types with identical
+// fields (sqlc emits one pair per query) and Go has no structural conversion, so the
+// asc params are built as the named type and the desc params convert it by name - the
+// fields are equal, the conversion is legal. The row copies below are the same
+// field-by-field conversion written per query; being explicit lets the compiler check
+// the generated code against the feature.
+//
+//nolint:gocyclo // the branches are the allowlist
+func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order string, limit, offset int) ([]Row, error) {
+	c := filterArgs(f)
+	lim, off := int32(limit), int32(offset)
+	asc := order != "desc"
+
+	switch field {
+	case "id":
+		p := gendb.ListCharactersByIDAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByIDAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByIDDesc(ctx, gendb.ListCharactersByIDDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "name":
+		p := gendb.ListCharactersByNameAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByNameAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByNameDesc(ctx, gendb.ListCharactersByNameDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "level":
+		p := gendb.ListCharactersByLevelAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByLevelAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByLevelDesc(ctx, gendb.ListCharactersByLevelDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "gender":
+		p := gendb.ListCharactersByGenderAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByGenderAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByGenderDesc(ctx, gendb.ListCharactersByGenderDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "race":
+		p := gendb.ListCharactersByRaceAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByRaceAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByRaceDesc(ctx, gendb.ListCharactersByRaceDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "class":
+		p := gendb.ListCharactersByClassAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByClassAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByClassDesc(ctx, gendb.ListCharactersByClassDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "isBot":
+		p := gendb.ListCharactersByIsBotAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByIsBotAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByIsBotDesc(ctx, gendb.ListCharactersByIsBotDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	case "guildName":
+		p := gendb.ListCharactersByGuildNameAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		if asc {
+			rows, err := r.q.ListCharactersByGuildNameAsc(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]Row, 0, len(rows))
+			for _, row := range rows {
+				out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+			}
+			return out, nil
+		}
+		rows, err := r.q.ListCharactersByGuildNameDesc(ctx, gendb.ListCharactersByGuildNameDescParams(p))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Row, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, Row{ID: int32(row.ID), Name: row.Name, Level: int(row.Level), Gender: row.Gender, Race: row.Race, Class: row.Class, GuildID: row.GuildID.Int32, GuildName: row.GuildName.String, HasGuild: row.GuildID.Valid, IsBot: boolFromExpr(row.IsBot)})
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("репозиторий не поддерживает сортировку по %q", field)
+	}
+}
+
+// boolFromExpr reads the (a.username LIKE 'rndbot%') expression. sqlc types the
+// computed column as interface{}; the driver answers a MySQL boolean expression with
+// int64 0/1, the other cases keep the converter honest about what the driver could
+// send instead.
+func boolFromExpr(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case int64:
+		return x != 0
+	case int32:
+		return x != 0
+	case int:
+		return x != 0
+	case uint64:
+		return x != 0
+	case []byte:
+		return len(x) > 0 && x[0] != '0'
+	case string:
+		return x != "" && x != "0"
+	default:
+		return false
+	}
+}

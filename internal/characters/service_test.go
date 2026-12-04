@@ -1,0 +1,215 @@
+package characters
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"acore-api/internal/platform/httpx"
+)
+
+// fakeRepository records the last call and answers with canned data; the service
+// tests check both the answer shape and what reached the data layer.
+type fakeRepository struct {
+	total  int64
+	rows   []Row
+	err    error
+	calls  int
+	lastF  Filters
+	lastBy []any // field, order, limit, offset of the last List
+}
+
+func (f *fakeRepository) Count(ctx context.Context, fl Filters) (int64, error) {
+	f.calls++
+	f.lastF = fl
+	return f.total, f.err
+}
+
+func (f *fakeRepository) List(ctx context.Context, fl Filters, field, order string, limit, offset int) ([]Row, error) {
+	f.calls++
+	f.lastF = fl
+	f.lastBy = []any{field, order, limit, offset}
+	return f.rows, f.err
+}
+
+func TestParseQueryDefaults(t *testing.T) {
+	q, err := ParseQuery(url.Values{}, "enUS")
+	require.NoError(t, err)
+	assert.Equal(t, 1, q.Page)
+	assert.Equal(t, 50, q.PerPage, "the product default of the page size")
+	assert.Equal(t, "id", q.Sort)
+	assert.Equal(t, "asc", q.Order)
+	assert.Equal(t, "enUS", q.Locale)
+	assert.Nil(t, q.Race)
+	assert.Nil(t, q.Class)
+	assert.Nil(t, q.Gender)
+	assert.Nil(t, q.GuildID)
+	assert.Nil(t, q.GuildName)
+	assert.Nil(t, q.IsBot, "no isBot parameter means all")
+}
+
+func TestParseQueryAcceptsFilters(t *testing.T) {
+	q, err := url.ParseQuery("race=4&class=11&gender=0&guildId=21&guildName=Restless+Fools&isBot=true&page=2&perPage=10&sort=guildName&order=desc&locale=ruRU")
+	require.NoError(t, err)
+
+	parsed, err := ParseQuery(q, "enUS")
+	require.NoError(t, err)
+	require.NotNil(t, parsed.Race)
+	assert.Equal(t, uint8(4), *parsed.Race)
+	require.NotNil(t, parsed.Class)
+	assert.Equal(t, uint8(11), *parsed.Class)
+	require.NotNil(t, parsed.Gender)
+	assert.Equal(t, uint8(0), *parsed.Gender)
+	require.NotNil(t, parsed.GuildID)
+	assert.Equal(t, int32(21), *parsed.GuildID)
+	require.NotNil(t, parsed.GuildName)
+	assert.Equal(t, "Restless Fools", *parsed.GuildName)
+	require.NotNil(t, parsed.IsBot)
+	assert.True(t, *parsed.IsBot)
+	assert.Equal(t, 2, parsed.Page)
+	assert.Equal(t, 10, parsed.PerPage)
+	assert.Equal(t, "guildName", parsed.Sort)
+	assert.Equal(t, "desc", parsed.Order)
+	assert.Equal(t, "ruRU", parsed.Locale)
+}
+
+// In-range but unknown ids (race 9 is the NPC Goblin, class 10 is unused) parse
+// fine: the selection is empty, the request is not.
+func TestParseQueryValidButEmptyIdsParse(t *testing.T) {
+	for _, query := range []string{"race=9", "race=21", "class=10", "guildId=999"} {
+		q, err := url.ParseQuery(query)
+		require.NoError(t, err)
+		_, err = ParseQuery(q, "enUS")
+		require.NoErrorf(t, err, "query %q must parse", query)
+	}
+}
+
+func TestParseQueryRejectsBadParameters(t *testing.T) {
+	cases := []struct{ query, wantFragment string }{
+		{"race=0", "race"},
+		{"race=22", "race"},
+		{"race=abc", "race"},
+		{"class=12", "class"},
+		{"gender=2", "gender"},
+		{"guildId=0", "guildId"},
+		{"guildId=-5", "guildId"},
+		{"guildName=%20", "guildName"},
+		{"isBot=yes", "isBot"},
+		{"sort=faction", "sort"},
+		{"sort=guildId", "sort"},
+		{"order=DESC", "order"},
+		{"locale=xxYY", "locale"},
+		{"perPage=101", "perPage"},
+	}
+	for _, tc := range cases {
+		q, err := url.ParseQuery(tc.query)
+		require.NoError(t, err)
+		_, err = ParseQuery(q, "enUS")
+		require.Errorf(t, err, "query %q must be rejected", tc.query)
+		assert.Contains(t, err.Error(), tc.wantFragment)
+	}
+}
+
+// isBot=all is the explicit form of "no filtering".
+func TestParseQueryIsBotAll(t *testing.T) {
+	q, err := url.ParseQuery("isBot=all")
+	require.NoError(t, err)
+	parsed, err := ParseQuery(q, "enUS")
+	require.NoError(t, err)
+	assert.Nil(t, parsed.IsBot)
+}
+
+func TestServiceListAssemblesCards(t *testing.T) {
+	repo := &fakeRepository{
+		total: 51,
+		rows: []Row{
+			{ID: 2507, Name: "Keles", Level: 31, Gender: 1, Race: 4, Class: 11, GuildID: 21, GuildName: "Restless Fools", HasGuild: true, IsBot: false},
+			{ID: 2501, Name: "Newbie", Level: 1, Gender: 0, Race: 9, Class: 1, HasGuild: false, IsBot: true},
+		},
+	}
+	svc := NewService(repo)
+
+	q, err := ParseQuery(mustQuery("page=3&perPage=5&sort=level&order=desc"), "enUS")
+	require.NoError(t, err)
+
+	cards, meta, err := svc.List(context.Background(), q)
+	require.NoError(t, err)
+
+	assert.Equal(t, httpx.ListMeta{Page: 3, PerPage: 5, Total: 51, Locale: "enUS", Sort: "level", Order: "desc"}, meta)
+
+	require.Len(t, cards, 2)
+	assert.Equal(t, int32(2507), cards[0].ID)
+	assert.Equal(t, "Keles", cards[0].Name)
+	assert.Equal(t, 4, cards[0].Race)
+	require.NotNil(t, cards[0].RaceName)
+	assert.Equal(t, "NightElf", *cards[0].RaceName)
+	require.NotNil(t, cards[0].Faction)
+	assert.Equal(t, "Alliance", *cards[0].Faction)
+	require.NotNil(t, cards[0].ClassName)
+	assert.Equal(t, "Druid", *cards[0].ClassName)
+	require.NotNil(t, cards[0].GenderName)
+	assert.Equal(t, "Female", *cards[0].GenderName)
+	require.NotNil(t, cards[0].Guild)
+	assert.Equal(t, GuildRef{ID: 21, Name: "Restless Fools"}, *cards[0].Guild)
+	assert.False(t, cards[0].IsBot)
+
+	// The guild-less row carries no guild block at all (AGENTS.md: absent, not null).
+	assert.Nil(t, cards[1].Guild)
+	assert.True(t, cards[1].IsBot)
+	// A code outside the dictionary keeps its number and loses only the name.
+	assert.Equal(t, 9, cards[1].Race)
+	assert.Nil(t, cards[1].RaceName)
+	assert.Nil(t, cards[1].Faction)
+}
+
+func TestServiceListEmptySelection(t *testing.T) {
+	repo := &fakeRepository{total: 0}
+	svc := NewService(repo)
+
+	cards, meta, err := svc.List(context.Background(), Query{Page: 1, PerPage: 50, Sort: "id", Order: "asc", Locale: "enUS"})
+	require.NoError(t, err)
+	assert.Zero(t, meta.Total)
+	require.NotNil(t, cards)
+	assert.Empty(t, cards, "the empty selection still answers an array")
+	assert.Equal(t, 1, repo.calls, "no page query when the count is zero")
+}
+
+func TestServiceListPassesFiltersAndPage(t *testing.T) {
+	repo := &fakeRepository{total: 7}
+	svc := NewService(repo)
+
+	q, err := ParseQuery(mustQuery("race=4&guildId=21&isBot=false&page=2&perPage=3&sort=name"), "enUS")
+	require.NoError(t, err)
+
+	_, _, err = svc.List(context.Background(), q)
+	require.NoError(t, err)
+
+	require.NotNil(t, repo.lastF.Race)
+	assert.Equal(t, uint8(4), *repo.lastF.Race)
+	require.NotNil(t, repo.lastF.GuildID)
+	assert.Equal(t, int32(21), *repo.lastF.GuildID)
+	require.NotNil(t, repo.lastF.IsBot)
+	assert.False(t, *repo.lastF.IsBot)
+	assert.Equal(t, []any{"name", "asc", 3, 3}, repo.lastBy, "limit=perPage, offset=(page-1)*perPage")
+}
+
+func TestServiceListPropagatesRepositoryError(t *testing.T) {
+	repoErr := errors.New("connection reset")
+	repo := &fakeRepository{err: repoErr}
+	svc := NewService(repo)
+
+	_, _, err := svc.List(context.Background(), Query{Page: 1, PerPage: 50, Sort: "id", Order: "asc", Locale: "enUS"})
+	assert.ErrorIs(t, err, repoErr)
+}
+
+func mustQuery(raw string) url.Values {
+	q, err := url.ParseQuery(raw)
+	if err != nil {
+		panic(err)
+	}
+	return q
+}

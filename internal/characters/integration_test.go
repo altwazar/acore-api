@@ -1,0 +1,370 @@
+package characters
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	_ "github.com/go-sql-driver/mysql"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	gendb "acore-api/db/gen/characters"
+	"acore-api/internal/platform/httpx"
+)
+
+// Integration tests run against the seeded test database (make testdb + make seed);
+// without TEST_DB_HOST they skip, exactly like the db package ones. The expected
+// numbers are the fixture coverage written in testdata/seed/README.md and verified by
+// discovery/endpoint/api/v1/characters/04-verify-fixtures.sql: 51 characters, 44 bots,
+// 7 players, 3 guild-less, guild 21 "Restless Fools" with 7 members of which 2 are bots.
+
+func integrationService(t *testing.T) *Service {
+	t.Helper()
+
+	host := os.Getenv("TEST_DB_HOST")
+	if host == "" {
+		t.Skip("TEST_DB_HOST не задан — интеграционные тесты требуют make testdb и make seed")
+	}
+	port := os.Getenv("TEST_DB_PORT")
+	if port == "" {
+		port = "3307"
+	}
+	user := os.Getenv("TEST_DB_USER")
+	if user == "" {
+		user = "acore"
+	}
+
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/?charset=utf8mb4&parseTime=true&timeout=5s&readTimeout=15s",
+		user, os.Getenv("TEST_DB_PASSWORD"), host, port)
+
+	pool, err := sql.Open("mysql", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pool.Close() })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, pool.PingContext(ctx))
+
+	return NewService(NewSQLCRepository(gendb.New(pool)))
+}
+
+// ask runs one query string through the same parser and service the handler uses.
+func ask(t *testing.T, svc *Service, rawQuery string) ([]Card, httpx.ListMeta) {
+	t.Helper()
+
+	q, err := url.ParseQuery(rawQuery)
+	require.NoError(t, err)
+	parsed, err := ParseQuery(q, "enUS")
+	require.NoErrorf(t, err, "query %q must be valid", rawQuery)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	cards, meta, err := svc.List(ctx, parsed)
+	require.NoErrorf(t, err, "query %q", rawQuery)
+	return cards, meta
+}
+
+func TestIntegrationCharactersListBaseline(t *testing.T) {
+	svc := integrationService(t)
+
+	cards, meta := ask(t, svc, "")
+	assert.Equal(t, int64(51), meta.Total)
+	assert.Equal(t, 1, meta.Page)
+	assert.Equal(t, 50, meta.PerPage)
+	assert.Equal(t, "id", meta.Sort)
+	assert.Equal(t, "asc", meta.Order)
+	assert.Equal(t, "enUS", meta.Locale)
+
+	require.Len(t, cards, 50, "the default page holds 50 of the 51 rows")
+	for i := 1; i < len(cards); i++ {
+		assert.Greater(t, cards[i].ID, cards[i-1].ID, "the default order is id asc")
+	}
+
+	bots, players := 0, 0
+	for _, card := range cards {
+		if card.IsBot {
+			bots++
+		} else {
+			players++
+		}
+	}
+	// The page drops the very last row (guid 2508, a player of IDIEALOT), so every
+	// bot and six of the seven players sit on it.
+	assert.Equal(t, 44, bots)
+	assert.Equal(t, 6, players)
+}
+
+func TestIntegrationCharactersPagination(t *testing.T) {
+	svc := integrationService(t)
+
+	page1, meta := ask(t, svc, "page=1&perPage=5")
+	require.Len(t, page1, 5)
+	assert.Equal(t, int64(51), meta.Total)
+
+	page3, meta := ask(t, svc, "page=3&perPage=5")
+	require.Len(t, page3, 5)
+
+	// The offset moves the window: no row repeats between page 1 and page 3.
+	for _, a := range page1 {
+		for _, b := range page3 {
+			assert.NotEqual(t, a.ID, b.ID)
+		}
+	}
+
+	last, meta := ask(t, svc, "page=11&perPage=5")
+	require.Len(t, last, 1, "the last page carries the remaining row")
+	assert.Equal(t, int64(51), meta.Total)
+
+	empty, meta := ask(t, svc, "page=12&perPage=5")
+	assert.Empty(t, empty)
+	assert.Equal(t, int64(51), meta.Total, "a page past the end is empty but the total stands")
+}
+
+func TestIntegrationCharactersIsBotFilter(t *testing.T) {
+	svc := integrationService(t)
+
+	bots, meta := ask(t, svc, "isBot=true&perPage=100")
+	assert.Equal(t, int64(44), meta.Total)
+	assert.Len(t, bots, 44)
+	for _, card := range bots {
+		assert.True(t, card.IsBot)
+	}
+
+	players, meta := ask(t, svc, "isBot=false&perPage=100")
+	assert.Equal(t, int64(7), meta.Total)
+	for _, card := range players {
+		assert.False(t, card.IsBot)
+	}
+
+	all, meta := ask(t, svc, "isBot=all&perPage=100")
+	assert.Equal(t, int64(51), meta.Total)
+	assert.Len(t, all, 51)
+}
+
+func TestIntegrationCharactersValueFilters(t *testing.T) {
+	svc := integrationService(t)
+
+	cases := []struct {
+		query string
+		total int64
+	}{
+		{"race=4", 7},   // NightElf
+		{"race=9", 0},   // NPC Goblin: valid id, no characters
+		{"race=21", 0},  // in range, NPC
+		{"class=11", 3}, // Druid
+		{"class=10", 0}, // unused id
+		{"gender=0", 23},
+		{"gender=1", 28},
+		{"guildId=999", 0},
+		{"guildName=NoSuchGuild", 0},
+	}
+	for _, tc := range cases {
+		_, meta := ask(t, svc, tc.query+"&perPage=100")
+		assert.Equalf(t, tc.total, meta.Total, "query %q", tc.query)
+	}
+}
+
+func TestIntegrationCharactersGuildFilterMixedBots(t *testing.T) {
+	svc := integrationService(t)
+
+	byID, meta := ask(t, svc, "guildId=21&perPage=100")
+	assert.Equal(t, int64(7), meta.Total)
+	require.Len(t, byID, 7)
+
+	byName, meta := ask(t, svc, "guildName=Restless+Fools&perPage=100")
+	assert.Equal(t, int64(7), meta.Total)
+
+	// The same selection through both filters.
+	for i := range byID {
+		assert.Equal(t, byID[i].ID, byName[i].ID)
+	}
+
+	bots := 0
+	for _, card := range byID {
+		require.NotNil(t, card.Guild)
+		assert.Equal(t, int32(21), card.Guild.ID)
+		assert.Equal(t, "Restless Fools", card.Guild.Name)
+		if card.IsBot {
+			bots++
+		}
+	}
+	assert.Equal(t, 2, bots, "guild 21 mixes bots and players")
+
+	// Filters combine: bot members of guild 21.
+	_, meta = ask(t, svc, "guildId=21&isBot=true&perPage=100")
+	assert.Equal(t, int64(2), meta.Total)
+}
+
+func TestIntegrationCharactersGuildlessCards(t *testing.T) {
+	svc := integrationService(t)
+
+	// Sorting by guildName puts the guild-less rows first in asc order (MySQL NULL
+	// order), and their guild block is absent from the JSON (dto.go, handler_test).
+	cards, meta := ask(t, svc, "sort=guildName&perPage=100")
+	assert.Equal(t, int64(51), meta.Total)
+	require.Len(t, cards, 51)
+
+	guildless := 0
+	for _, card := range cards[:3] {
+		assert.Nil(t, card.Guild)
+		guildless++
+	}
+	assert.Equal(t, 3, guildless, "the three guild-less characters lead the asc order")
+	for _, card := range cards[3:] {
+		assert.NotNil(t, card.Guild)
+	}
+}
+
+func TestIntegrationCharactersSorting(t *testing.T) {
+	svc := integrationService(t)
+
+	// The first row of every direction, the boundary ids of the fixture.
+	type firstWant struct {
+		query string
+		id    int32
+	}
+	wants := []firstWant{
+		{"sort=id&order=desc", 2508},
+		{"sort=name&order=asc", 47},    // "Adnin", utf8mb4_bin collation
+		{"sort=level&order=asc", 2501}, // level 1
+		{"sort=level&order=desc", 377}, // level 80
+		{"sort=race&order=desc", 437},  // race 11
+		{"sort=isBot&order=asc", 2501}, // players first (0), then bots
+	}
+	for _, w := range wants {
+		cards, _ := ask(t, svc, w.query+"&perPage=1")
+		require.Lenf(t, cards, 1, "query %q", w.query)
+		assert.Equalf(t, w.id, cards[0].ID, "first row of %q", w.query)
+	}
+
+	// The order of every sortable field is monotonic on the full page.
+	for _, field := range sortableFields {
+		for _, order := range []string{"asc", "desc"} {
+			cards, _ := ask(t, svc, fmt.Sprintf("sort=%s&order=%s&perPage=100", field, order))
+			require.Len(t, cards, 51)
+			assertSorted(t, cards, field, order == "desc")
+		}
+	}
+}
+
+// rank maps a card to the value the field orders by. The guild-less rows get the
+// NULL rank, which MySQL sorts first in asc and last in desc - treating NULL as the
+// global minimum and flipping the comparison for desc reproduces exactly that.
+type rank struct {
+	isNull bool
+	num    int
+	text   string
+}
+
+func rankOf(card Card, field string) rank {
+	switch field {
+	case "id":
+		return rank{num: int(card.ID)}
+	case "name":
+		return rank{text: card.Name}
+	case "level":
+		return rank{num: card.Level}
+	case "gender":
+		return rank{num: card.Gender}
+	case "race":
+		return rank{num: card.Race}
+	case "class":
+		return rank{num: card.Class}
+	case "isBot":
+		if card.IsBot {
+			return rank{num: 1}
+		}
+		return rank{num: 0}
+	case "guildName":
+		if card.Guild == nil {
+			return rank{isNull: true}
+		}
+		return rank{text: card.Guild.Name}
+	}
+	panic("unknown sort field " + field)
+}
+
+// lessOrEqual mirrors the SQL ORDER BY: primary value first, c.guid as the secondary
+// key in the same direction (db/queries/characters/characters.sql). The names carry
+// the utf8mb4_bin collation, so Go's byte-wise string comparison is the same order.
+func lessOrEqual(a, b rank, aID, bID int32, field string, desc bool) bool {
+	var primary int
+	switch {
+	case a.isNull != b.isNull:
+		primary = 0
+		if a.isNull {
+			primary = -1
+		} else {
+			primary = 1
+		}
+	case field == "name" || field == "guildName":
+		primary = compareStrings(a.text, b.text)
+	default:
+		switch {
+		case a.num < b.num:
+			primary = -1
+		case a.num > b.num:
+			primary = 1
+		}
+	}
+	if desc {
+		primary = -primary
+	}
+	switch {
+	case primary < 0:
+		return true
+	case primary > 0:
+		return false
+	}
+	if desc {
+		return aID > bID
+	}
+	return aID < bID
+}
+
+func compareStrings(a, b string) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func assertSorted(t *testing.T, cards []Card, field string, desc bool) {
+	t.Helper()
+
+	direction := map[bool]string{true: "desc", false: "asc"}[desc]
+	for i := 1; i < len(cards); i++ {
+		a, b := rankOf(cards[i-1], field), rankOf(cards[i], field)
+		require.Truef(t, lessOrEqual(a, b, cards[i-1].ID, cards[i].ID, field, desc),
+			"%s %s: row %d (%d %q) after row %d (%d %q)",
+			field, direction, i, cards[i].ID, rankLabel(a), i-1, cards[i-1].ID, rankLabel(b))
+	}
+}
+
+func rankLabel(r rank) string {
+	if r.isNull {
+		return "NULL"
+	}
+	if r.text != "" {
+		return r.text
+	}
+	return fmt.Sprint(r.num)
+}
+
+func TestIntegrationCharactersLocaleEcho(t *testing.T) {
+	svc := integrationService(t)
+
+	for _, locale := range []string{"enUS", "deDE", "ruRU", "zhCN"} {
+		_, meta := ask(t, svc, "locale="+locale)
+		assert.Equal(t, locale, meta.Locale)
+	}
+}
