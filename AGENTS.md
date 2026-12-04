@@ -31,6 +31,7 @@ internal/{guilds,arena,talents,equipment,quests,achievements,progression}/
 db/queries/*.sql             SQL для sqlc
 db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры боевой БД (см. ниже), не править руками
 db/gen/                      сгенерированный sqlc-код
+db/sqlc/                     подмножество db/schema для парсера sqlc (scripts/gen-sqlc-schema.sh, в git не коммитится)
 openapi.yaml  docs/api.md  examples/curl.sh
 scripts/{dump,prep,verify}-schema.sh  scripts/{testdb.sh,seed.sh}  testdata/{init,seed}/*.sql
 Makefile  sqlc.yaml
@@ -52,8 +53,12 @@ charset/collation, все таблицы qualified (`<db>`.`<table>`), `AUTO_INC
 генератор спотыкается, обходить на уровне запросов/конфига sqlc, не структуры). Пересобирать
 `db/schema/` только из свежего дампа боевой БД (`make dump-schema && make schema &&
 make verify-schema`). Правки дампа в `prep-schema.sh` - только исключения для парсера, с комментарием.
-`testdata/init/01-schemas.sql` создаёт схемы с теми же charset/collation; том тест-БД
-первично загружает `db/schema/` (в сессии `+00:00`, иначе timestamp-дефолты съедут).
+Подмножество `db/sqlc/` для sqlc строит `scripts/gen-sqlc-schema.sh`: sqlc называет inline ENUM-типы
+без имени схемы, а `updates`/`updates_include` есть в каждой схеме azerothcore, поэтому два файла
+слепка в одном анализаторе сталкиваются на `updates_state`; эти сервисные таблицы в подмножество
+не входят, остальное - побайтово слепок. `testdata/init/01-schemas.sql` создаёт схемы с теми же
+charset/collation; том тест-БД первично загружает `db/schema/` (в сессии `+00:00`, иначе
+timestamp-дефолты съедут).
 
 ## Конвенции API
 
@@ -86,7 +91,7 @@ make verify-schema`). Правки дампа в `prep-schema.sh` - только
 - Структура БД: `make dump-schema` (сырой дамп боевой в `discovery/schema/`, переменные `RESEARCH_DB_*`
   из окружения), `make schema` (нормализация в `db/schema/`), `make verify-schema` (сверка тест-БД с боевой,
   расхождений быть не должно). `db/schema` заморожен - см. раздел "Структура БД".
-- `make sqlc` - перегенерировать `db/gen`.
+- `make sqlc` - построить `db/sqlc` из слепка и перегенерировать `db/gen`.
 - Проверка контракта против запущенного API: `./examples/curl.sh`.
 
 CI нет, всё локально через Makefile.

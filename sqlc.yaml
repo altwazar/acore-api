@@ -1,0 +1,24 @@
+# sqlc configuration. The queries in db/queries are generated against the frozen
+# structure snapshot in db/schema (see AGENTS.md); the snapshot itself is parsed
+# read-only, never adapted to the generator.
+#
+# The generator reads db/sqlc, the derived subset produced by scripts/gen-sqlc-schema.sh:
+# sqlc names inline ENUM types "<table>_<column>" without the schema qualifier, and every
+# azerothcore schema carries its own updates/updates_include bookkeeping tables, so two
+# snapshot files in one analyzer collide on updates_state. The copies drop those two
+# tables only.
+#
+# The schema list is per feature, not all five files at once: a feature entry lists only
+# the schemas its queries touch; a feature that needs more schemas adds its own entry
+# (with its own out package so the entries do not overwrite each other).
+version: "2"
+sql:
+  - engine: "mysql"
+    queries: "db/queries/characters"
+    schema:
+      - "db/sqlc/acore_auth.sql"
+      - "db/sqlc/acore_characters.sql"
+    gen:
+      go:
+        package: "gendb"
+        out: "db/gen/characters"

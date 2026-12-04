@@ -12,7 +12,13 @@ TEST_DB_USER      := acore
 TEST_DB_PASSWORD  := acore
 
 .PHONY: run build fmt vet lint test testdb testdb-logs testdb-down testdb-reset seed seed-gen \
-	dump-schema schema test-integration verify-schema
+	dump-schema schema test-integration verify-schema sqlc
+
+# Regenerates db/gen from db/queries and the db/schema subset for sqlc (sqlc.yaml).
+# The generator is a dev dependency fetched on demand, go.mod stays clean.
+sqlc:
+	./scripts/gen-sqlc-schema.sh
+	go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
 
 run:
 	$(GO) run ./cmd/api

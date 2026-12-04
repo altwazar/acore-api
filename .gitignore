@@ -9,6 +9,10 @@ tmp/
 # The committed source of truth is the normalized db/schema/, see AGENTS.md.
 discovery/schema/
 
+# Schema subset for the sqlc generator (scripts/gen-sqlc-schema.sh), derived from the
+# committed db/schema; regenerate with make sqlc instead of committing it.
+db/sqlc/
+
 # Working plans, not for the repository (see AGENTS.md)
 plan/
 /plan.md
