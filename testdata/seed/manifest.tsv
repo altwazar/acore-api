@@ -1,9 +1,17 @@
 # Selection manifest for the test database fixtures, read by scripts/make-seed.sh.
 #
 # Columns: kind, id, note. The note is review annotation only, the script ignores it.
-# A "character" row is exported together with everything the character list endpoint needs:
-# its account, its guild_member row, the whole guild (guild + all its guild_rank rows) and
-# its character_talent rows. An "account" row exports an account that owns no character.
+# A "character" row is exported together with everything the character endpoints need:
+# its account (plus the account's playerbots_account_type row), its guild_member row,
+# the whole guild (guild + all its guild_rank rows), its character_talent,
+# character_skills and character_achievement rows, its character_arena_stats rows, the
+# arena teams it is a member of or captains, and the aowow rows its achievements and
+# talents resolve against. An "account" row exports an account that owns no character.
+#
+# Arena closure: a selected character brings its teams, and a team brings its captain,
+# because arena_team.captainGuid must never point outside the fixtures. The remaining
+# members of a team are not selected: like guild rosters, team rosters in the fixtures
+# are partial on purpose (the character card does not list team members).
 #
 # How to change the selection: add the id here and run `make seed-gen` (needs the research
 # login), then commit the regenerated testdata/seed/*.sql. testdata/seed/README.md explains
@@ -14,8 +22,9 @@ character	9	Merinna - bot, Undead Warlock, level 80, female, guild 20, rank 3, 2
 character	13	Becavana - bot, NightElf Hunter, level 80, female, guild 14, rank 4, 2 seeded member(s), account 2 has 3 seeded characters, 25 talents
 character	15	Ylivoris - bot, NightElf Priest, level 9, male, guild 18, rank 1, 3 seeded member(s), account 2 has 3 seeded characters, 0 talents
 character	20	Gralanai - bot, NightElf Druid, level 80, female, guild 13, rank 2, 2 seeded member(s), account 2 has 3 seeded characters, 29 talents
-character	24	Rastrosdym - bot, Orc Rogue, level 54, female, guild 4, rank 0, 2 seeded member(s), account 3 has 2 seeded characters, 16 talents
-character	27	Pihmopon - bot, Troll Shaman, level 80, male, guild 6, rank 3, 2 seeded member(s), account 3 has 2 seeded characters, 25 talents
+character	24	Rastrosdym - bot, Orc Rogue, level 54, female, guild 4, rank 0, 2 seeded member(s), account 3 has 3 seeded characters, 16 talents
+character	27	Pihmopon - bot, Troll Shaman, level 80, male, guild 6, rank 3, 2 seeded member(s), account 3 has 3 seeded characters, 25 talents
+character	29	Zarle - bot, BloodElf Warlock, level 74, female, no guild, account 3 has 3 seeded characters, 24 talents
 character	47	Adnin - bot, Draenei Shaman, level 80, male, guild 3, rank 4, 2 seeded member(s), 25 talents
 character	57	Jaerama - bot, Draenei Shaman, level 29, female, guild 5, rank 0, 2 seeded member(s), 6 talents
 character	77	Xute - bot, Troll Shaman, level 80, male, guild 12, rank 4, 2 seeded member(s), account 8 has 2 seeded characters, 25 talents
@@ -49,9 +58,15 @@ character	381	Pagia - bot, Tauren Warrior, level 59, male, guild 6, rank 0, 2 se
 character	392	Yatarrin - bot, BloodElf Paladin, level 78, male, guild 15, rank 3, 2 seeded member(s), 28 talents
 character	427	Aelran - bot, Draenei Shaman, level 31, female, guild 13, rank 0, 2 seeded member(s), 7 talents
 character	437	Insera - bot, Draenei Shaman, level 26, female, guild 1, rank 0, 2 seeded member(s), 6 talents
+character	468	Dawu - bot, Troll Mage, level 80, female, no guild, account 47 has 2 seeded characters, 27 talents
+character	469	Elrothos - bot, BloodElf Warlock, level 80, male, no guild, account 47 has 2 seeded characters, 26 talents
 character	491	Bipuwhuwhi - bot, Tauren Warrior, level 58, male, guild 19, rank 0, 2 seeded member(s), 19 talents
+character	506	Amaneia - bot, Undead DeathKnight, level 55, female, no guild, 0 talents
 character	1502	Deraden - bot, BloodElf Paladin, level 60, female, guild 21, rank 4, 7 seeded member(s), 18 talents
 character	1588	Kealori - bot, BloodElf Mage, level 45, female, guild 21, rank 4, 7 seeded member(s), 13 talents
+character	1737	Paehnan - bot, Troll Shaman, level 80, male, no guild, 25 talents
+character	1775	Pagoka - bot, Troll Priest, level 80, male, no guild, 26 talents
+character	1866	Aukpi - bot, Tauren DeathKnight, level 78, female, no guild, 26 talents
 character	2501	Auction - player, Orc Rogue, level 1, male, no guild, 0 talents
 character	2503	Testlure - player, BloodElf Priest, level 1, female, no guild, account 252 has 3 seeded characters, 0 talents
 character	2504	Attakone - player, BloodElf Warlock, level 10, male, guild 21, rank 1, 7 seeded member(s), account 251 has 3 seeded characters, 0 talents
