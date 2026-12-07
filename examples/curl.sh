@@ -57,6 +57,13 @@ show GET '/api/v1/catalog/classes'
 show GET '/api/v1/catalog/genders?locale=ruRU'
 show GET '/api/v1/catalog/races?locale=xxYY'
 
+# Guild directory: the whole guild table as {id, name}, ordered by name (guildid as
+# the tiebreaker), no pagination - the front-end autocompletes ?guildName= from it.
+# Unlike the static dictionaries it reads the database, so its 500 case exists too.
+show GET '/api/v1/catalog/guilds'
+show GET '/api/v1/catalog/guilds?locale=ruRU'
+show GET '/api/v1/catalog/guilds?locale=xxYY'
+
 # Error format: RFC 9457 in application/problem+json.
 show GET /nope
 show POST /healthz
