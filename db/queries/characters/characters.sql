@@ -38,6 +38,27 @@
 -- search is not indexable by a B-tree in principle; on a private server's few thousand
 -- rows the scan is cheap, and any optimization will be a separate stage that does not
 -- touch the frozen db/schema.
+--
+-- guild_name_like is the same shape over guild.name: the ?guildName= filter stopped being a
+-- whole-name match, "(? IS NULL OR g.name = ?)" became a LIKE (measurements in
+-- discovery/endpoint/api/v1/characters/06-guild-filter.sql).
+-- The difference between the two search columns is the collation: guild.name is
+-- varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, where a plain LIKE is
+-- already case insensitive - '%dyn%', '%DYN%' and '%DyN%' find the same guilds - and the
+-- collation folds accents as well, so 'cafe' finds a guild spelled 'Cafe with accent'.
+-- LOWER is kept around both operands anyway: the two search predicates then read alike and
+-- the repository escapes both with one helper, and the answer no longer depends on which
+-- collation the comparison resolves to. The column has coercibility 2 and the driver's
+-- parameter carries the connection collation (utf8mb4_0900_ai_ci) at coercibility 4, so the
+-- column wins and there is no "illegal mix of collations" to fail on - every statement in
+-- 06 runs that comparison without an error.
+--
+-- The predicate also decides what happens to guild-less characters: their g.name is NULL,
+-- NULL LIKE anything is NULL, so ?guildName= never answers a character without a guild (48
+-- of the 51 seeded rows pass even a pattern that matches every guild name). There is no index
+-- on guild.name and a leading % would make any index useless, yet the filter is not a roster
+-- scan: EXPLAIN reads guild first (PRIMARY only, 21 rows on the seed) and descends through
+-- guild_member.guildid_key to the PRIMARYs of characters and account.
 
 -- name: CountCharacters :one
 SELECT COUNT(*)
@@ -49,7 +70,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)));
 
@@ -65,7 +86,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.guid
@@ -83,7 +104,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.guid DESC
@@ -101,7 +122,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.name, c.guid
@@ -119,7 +140,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.name DESC, c.guid DESC
@@ -137,7 +158,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.level, c.guid
@@ -155,7 +176,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.level DESC, c.guid DESC
@@ -173,7 +194,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.gender, c.guid
@@ -191,7 +212,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.gender DESC, c.guid DESC
@@ -209,7 +230,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.race, c.guid
@@ -227,7 +248,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.race DESC, c.guid DESC
@@ -245,7 +266,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.class, c.guid
@@ -263,7 +284,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY c.class DESC, c.guid DESC
@@ -281,7 +302,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY is_bot, c.guid
@@ -299,7 +320,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY is_bot DESC, c.guid DESC
@@ -317,7 +338,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY g.name, c.guid
@@ -335,7 +356,7 @@ WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
-  AND (sqlc.narg(guild_name) IS NULL OR g.name = sqlc.narg(guild_name))
+  AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
   AND (sqlc.narg(name_like) IS NULL OR LOWER(c.name) LIKE LOWER(sqlc.narg(name_like)))
 ORDER BY g.name DESC, c.guid DESC

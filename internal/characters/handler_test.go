@@ -99,6 +99,7 @@ func TestHandlerRejectsBadParametersWithProblem(t *testing.T) {
 		"/api/v1/characters?locale=xxYY",
 		"/api/v1/characters?isBot=yes",
 		"/api/v1/characters?name=%20",
+		"/api/v1/characters?guildName=%20",
 	} {
 		w := getRoute(r, target)
 		require.Equalf(t, http.StatusBadRequest, w.Code, "target %s", target)
@@ -113,16 +114,23 @@ func TestHandlerRejectsBadParametersWithProblem(t *testing.T) {
 }
 
 // A percent-encoded wildcard is a character of the term, not an operator: over HTTP
-// ?name=%25 is the term "%", it is accepted and reaches the data layer as such. The
-// empty answer of that search is the job of the LIKE escaping in repository.go, which
-// the integration test measures against the real database.
-func TestHandlerNameWildcardsAreTheTerm(t *testing.T) {
+// ?name=%25 and ?guildName=%25 are the term "%", they are accepted and reach the data layer
+// as such. The empty answer of that search is the job of the LIKE escaping in
+// repository.go, which the integration tests measure against the real database.
+func TestHandlerSearchWildcardsAreTheTerm(t *testing.T) {
 	repo := &fakeRepository{total: 0}
 	w := getRoute(handlerRouter(repo, "enUS"), "/api/v1/characters?name=%25")
 	require.Equal(t, http.StatusOK, w.Code)
 
 	require.NotNil(t, repo.lastF.Name)
-	assert.Equal(t, "%", *repo.lastF.Name)
+	assert.Equal(t, "%", *repo.lastF.Name, "the character search term")
+
+	repo = &fakeRepository{total: 0}
+	w = getRoute(handlerRouter(repo, "enUS"), "/api/v1/characters?guildName=%25")
+	require.Equal(t, http.StatusOK, w.Code)
+
+	require.NotNil(t, repo.lastF.GuildName)
+	assert.Equal(t, "%", *repo.lastF.GuildName, "the guild search term travels the same way")
 }
 
 func TestHandlerDefaultLocale(t *testing.T) {

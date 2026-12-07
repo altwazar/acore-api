@@ -172,7 +172,7 @@ func TestIntegrationCharactersValueFilters(t *testing.T) {
 		{"gender=0", 23},
 		{"gender=1", 28},
 		{"guildId=999", 0},
-		{"guildName=NoSuchGuild", 0},
+		{"guildName=NoSuchGuild", 0}, // a search term that simply does not occur
 	}
 	for _, tc := range cases {
 		_, meta := ask(t, svc, tc.query+"&perPage=100")
@@ -276,6 +276,147 @@ func TestIntegrationCharactersNameFilterCombines(t *testing.T) {
 	last, meta := ask(t, svc, "name=a&sort=name&order=desc&page=4&perPage=10")
 	assert.Equal(t, int64(31), meta.Total)
 	assert.Len(t, last, 1, "the tail of the selection sits on the fourth page")
+}
+
+// The ?guildName= fixture numbers, all of them measured on this seed
+// (discovery/endpoint/api/v1/characters/06-guild-filter.sql, section 8). One term spans
+// several guilds - that is what a substring search is for: "knight" is both
+// "Border Knights" and "Knights of Fury", which the whole-name match this parameter used
+// to require could not express.
+func TestIntegrationCharactersGuildFilter(t *testing.T) {
+	svc := integrationService(t)
+
+	cases := []struct {
+		term  string
+		total int64
+	}{
+		{"dyn", 4},            // "Dynasty of Winterwood" (2) and "Endless Dynasty" (2)
+		{"DYN", 4},            // the column is case insensitive by itself
+		{"knight", 4},         // "Border Knights" (2) and "Knights of Fury" (2)
+		{"restless fools", 7}, // guild 21, the whole name: the rows the old filter answered
+		{"RESTLESS FOOLS", 7},
+		{"restless", 7},
+		{"e", 40},
+		{"of", 17}, // eight guilds carry the word
+		{"zzz", 0},
+		{"%", 0},
+		{"_", 0},
+		{`\`, 0},
+		{"%o%", 0},
+		{"aaaaaaaaaaaaaaaaaaaaaaaaa", 0}, // varchar(24) holds no name this long
+	}
+	for _, tc := range cases {
+		cards, meta := askRaw(t, svc, url.Values{"guildName": []string{tc.term}})
+		assert.Equalf(t, tc.total, meta.Total, "term %q", tc.term)
+		assert.Lenf(t, cards, int(tc.total), "term %q: the page matches the total", tc.term)
+		for _, card := range cards {
+			require.NotNilf(t, card.Guild, "term %q: %d has no guild, so it cannot match", tc.term, card.ID)
+			assert.Truef(t, strings.Contains(strings.ToLower(card.Guild.Name), strings.ToLower(tc.term)),
+				"term %q: guild %q does not contain it", tc.term, card.Guild.Name)
+		}
+	}
+}
+
+// Three guild-less characters sit in the seed (guids 3, 2501, 2503) and no ?guildName= term
+// can reach them: their g.name is NULL, and NULL LIKE anything is NULL. The 48 members of
+// this seed are the ceiling of the filter, and a broad term like "e" stays below it.
+func TestIntegrationCharactersGuildFilterNeverAnswersGuildless(t *testing.T) {
+	svc := integrationService(t)
+
+	cards, meta := ask(t, svc, "guildName=e&perPage=100")
+	assert.Equal(t, int64(40), meta.Total)
+	require.Len(t, cards, 40)
+	for _, card := range cards {
+		assert.NotNil(t, card.Guild, "guild-less %d must not pass the filter", card.ID)
+	}
+}
+
+// The one behaviour the guild search takes from its column rather than from the query:
+// guild.name is utf8mb4_unicode_ci, so the case of the term cannot change the selection
+// and the collation folds diacritics as well. Accented guild names are not in the seed,
+// so the folding is measured in discovery only (06-guild-filter.sql, section 2).
+func TestIntegrationCharactersGuildFilterIgnoresCase(t *testing.T) {
+	svc := integrationService(t)
+
+	var first []Card
+	for _, term := range []string{"winterwood", "WINTERWOOD", "WinterWood", " winterwood ", "of winterwood"} {
+		cards, meta := askRaw(t, svc, url.Values{"guildName": []string{term}})
+		assert.Equalf(t, int64(2), meta.Total, "term %q", term)
+		require.Lenf(t, cards, 2, "term %q", term)
+		for _, card := range cards {
+			assert.Equal(t, "Dynasty of Winterwood", card.Guild.Name, "term %q finds guild 5 only", term)
+		}
+		if first == nil {
+			first = cards
+		} else {
+			assert.Equal(t, first[0].ID, cards[0].ID, "term %q: the order of the selection is stable", term)
+		}
+	}
+}
+
+// As in the character search, the wildcards of the term are literal characters: an
+// unescaped % would answer every member of every guild (_ every member of a one-letter
+// name), which reads like a broken search box.
+func TestIntegrationCharactersGuildFilterEscapesWildcards(t *testing.T) {
+	svc := integrationService(t)
+
+	for _, term := range []string{"%", "_", `\`, "%_%", "a%a"} {
+		cards, meta := askRaw(t, svc, url.Values{"guildName": []string{term}})
+		assert.Zero(t, meta.Total, "term %q must be searched as literal characters", term)
+		assert.Empty(t, cards, "term %q", term)
+	}
+}
+
+// The guild search is an ordinary filter: it composes with the value filters, with the
+// bot rule and with the character search, and it narrows the rows that guildId pins by
+// id without contradicting them.
+func TestIntegrationCharactersGuildFilterCombines(t *testing.T) {
+	svc := integrationService(t)
+
+	bots, meta := ask(t, svc, "guildName=restless&isBot=true&perPage=100")
+	assert.Equal(t, int64(2), meta.Total)
+	players, meta := ask(t, svc, "guildName=restless&isBot=false&perPage=100")
+	assert.Equal(t, int64(5), meta.Total)
+	assert.Equal(t, int64(7), int64(len(bots)+len(players)), "bots plus players are the unfiltered search")
+
+	// Guilds 5 and 7 are all bots, so asking for their players is a valid empty search.
+	_, meta = ask(t, svc, "guildName=dyn&isBot=false&perPage=100")
+	assert.Equal(t, int64(0), meta.Total)
+	_, meta = ask(t, svc, "guildName=dyn&isBot=true&perPage=100")
+	assert.Equal(t, int64(4), meta.Total)
+
+	_, meta = ask(t, svc, "guildName=e&race=4&perPage=100")
+	assert.Equal(t, int64(6), meta.Total)
+
+	// Both LIKE predicates at once: Kealori (1588) and Keles (2507) of guild 21.
+	cards, meta := ask(t, svc, "guildName=restless&name=ke&perPage=100")
+	assert.Equal(t, int64(2), meta.Total)
+	require.Len(t, cards, 2)
+	assert.Equal(t, []int32{1588, 2507}, []int32{cards[0].ID, cards[1].ID}, "the default order is id asc")
+
+	// Searched by name and pinned by id: the same guild gives the same rows, an
+	// unrelated guild gives none.
+	_, meta = ask(t, svc, "guildName=restless&guildId=21&perPage=100")
+	assert.Equal(t, int64(7), meta.Total)
+	_, meta = ask(t, svc, "guildName=restless&guildId=5&perPage=100")
+	assert.Equal(t, int64(0), meta.Total)
+
+	// Sorting and paging over a searched selection: guild names in the
+	// utf8mb4_unicode_ci order, c.guid as the tiebreaker, the total standing on every page.
+	page1, meta := ask(t, svc, "guildName=of&sort=guildName&order=desc&perPage=10")
+	assert.Equal(t, int64(17), meta.Total)
+	require.Len(t, page1, 10)
+	assert.Equal(t, "Restoration of the Mind", page1[0].Guild.Name)
+	assert.Equal(t, int32(369), page1[0].ID, "two members of a guild order by id desc")
+	assertSorted(t, page1, "guildName", true)
+
+	page2, meta := ask(t, svc, "guildName=of&sort=guildName&order=desc&page=2&perPage=10")
+	assert.Equal(t, int64(17), meta.Total)
+	require.Len(t, page2, 7)
+	assertSorted(t, page2, "guildName", true)
+	for _, card := range append(page1, page2...) {
+		assert.Contains(t, strings.ToLower(card.Guild.Name), "of")
+	}
 }
 
 func TestIntegrationCharactersGuildFilterMixedBots(t *testing.T) {

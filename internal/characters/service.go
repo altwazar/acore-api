@@ -25,13 +25,16 @@ var sortableFields = []string{"id", "name", "level", "gender", "race", "class", 
 // Query is a validated list request: parsed pagination, sorting, locale and the
 // filter values, all in their Go types. The handler passes it to the service as is.
 type Query struct {
-	Race      *uint8
-	Class     *uint8
-	Gender    *uint8
-	GuildID   *int32
+	Race    *uint8
+	Class   *uint8
+	Gender  *uint8
+	GuildID *int32
+	// GuildName is the ?guildName= search term: a case-insensitive substring of the guild
+	// name, already trimmed. The parameter used to match the whole name, and that is the
+	// narrowest case of the search now; guildId remains the way to pin one guild.
 	GuildName *string
 	// Name is the ?name= search term: a case-insensitive substring of the character
-	// name, already trimmed. The exact-match guild filter is GuildName.
+	// name, already trimmed.
 	Name  *string
 	IsBot *bool
 
@@ -57,9 +60,9 @@ func (q Query) filters() Filters {
 // ParseQuery validates the query string. Every rejection produces a human readable
 // Russian detail the handler can put into a 400 problem+json as is. A value that is
 // well formed but outside the game's id space (race=99) is a bad request; a value
-// that is in range but matches nobody (race=9, guildId=999, a name longer than the
-// name column) parses and answers an empty list - the filters are over the data, not
-// over a closed enum.
+// that is in range but matches nobody (race=9, guildId=999, a search term longer than
+// the column it reads) parses and answers an empty list - the filters are over the data,
+// not over a closed enum.
 func ParseQuery(q url.Values, defLocale string) (Query, error) {
 	pagination, err := httpx.ParsePagination(q, defaultPerPage)
 	if err != nil {
@@ -135,6 +138,19 @@ func parseGuildIDFilter(raw string) (*int32, error) {
 	return &v, nil
 }
 
+// parseGuildNameFilter reads the ?guildName= search term the way the character name term is
+// read: trimmed, and empty after trimming is a bad request rather than "match everything".
+// The term is not limited to 24 characters: guild.name is varchar(24), so a longer term can
+// never match and answers an empty list, the same rule race=9 or guildId=999 follows. The
+// LIKE wildcards in the term are kept as literal characters and escaped where the LIKE is
+// built (repository.likePattern), so ?guildName=% is a valid term that finds nothing.
+//
+// The parameter keeps its name and stops being an exact match: a whole name typed here
+// answers the same rows the exact filter did, and the search is wider on purpose - the
+// discovery measurements list eight guilds for the term "of" - so guildId is the filter that
+// pins exactly one guild. The search is also insensitive to diacritics, because guild.name is
+// utf8mb4_unicode_ci, unlike the utf8mb4_bin of characters.name
+// (discovery/endpoint/api/v1/characters/06-guild-filter.sql).
 func parseGuildNameFilter(raw string) (*string, error) {
 	if raw == "" {
 		return nil, nil
@@ -146,12 +162,12 @@ func parseGuildNameFilter(raw string) (*string, error) {
 	return &name, nil
 }
 
-// parseNameFilter reads the ?name= search term the way guildName is read: trimmed, and
-// empty after trimming is a bad request rather than "match everything". The term is not
-// limited to 12 characters: characters.name is varchar(12), so a longer term can never
-// match and answers an empty list, which is the same rule race=9 or guildId=999 follows.
-// The LIKE wildcards in the term are kept as literal characters and escaped where the
-// LIKE is built (repository.likePattern), so ?name=% is a valid term that finds nothing.
+// parseNameFilter reads the ?name= search term the way guildName is read: trimmed, and empty
+// after trimming is a bad request rather than "match everything". The term is not limited
+// to 12 characters: characters.name is varchar(12), so a longer term can never match and
+// answers an empty list, which is the same rule race=9 or guildId=999 follows. The LIKE
+// wildcards in the term are kept as literal characters and escaped where the LIKE is built
+// (repository.likePattern), so ?name=% is a valid term that finds nothing.
 func parseNameFilter(raw string) (*string, error) {
 	if raw == "" {
 		return nil, nil

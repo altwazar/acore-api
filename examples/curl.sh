@@ -31,15 +31,25 @@ show GET '/api/v1/characters?race=4&class=11&gender=1&perPage=5'
 show GET '/api/v1/characters?name=ke&sort=name'
 show GET '/api/v1/characters?name=KE&sort=name'
 show GET '/api/v1/characters?name=a&isBot=false&perPage=10'
+# The ?guildName= search is the same substring search over guild.name that ?name= is over
+# characters.name; the parameter used to require a whole-name match. Its column is
+# varchar(24) utf8mb4_unicode_ci, so the term is insensitive to case and to accents, and one
+# term can span several guilds ("dyn" is Dynasty of Winterwood and Endless Dynasty). A
+# character without a guild never matches: its g.name is NULL.
+show GET '/api/v1/characters?guildName=dyn&sort=guildName'
+show GET '/api/v1/characters?guildName=DYN&sort=guildName'
+show GET '/api/v1/characters?guildName=restless&name=ke'
 show GET '/api/v1/characters?locale=ruRU&perPage=1'
 
 # Valid filters with no rows: empty data, total 0, not an error.
 show GET '/api/v1/characters?race=9'
 show GET '/api/v1/characters?guildId=999'
 # %25 is the percent sign: LIKE wildcards of the term are escaped and searched for as
-# characters, so this is an ordinary term that matches no name.
+# characters, so this is an ordinary term that matches no name and no guild name.
 show GET '/api/v1/characters?name=%25'
 show GET '/api/v1/characters?name=NoSuchNameAtAll'
+show GET '/api/v1/characters?guildName=%25'
+show GET '/api/v1/characters?guildName=NoSuchGuildAtAll'
 
 # Reference dictionaries: static lists sorted by code, meta only total+locale.
 show GET '/api/v1/catalog/races'
@@ -58,5 +68,6 @@ show GET '/api/v1/characters?race=99'
 show GET '/api/v1/characters?isBot=yes'
 show GET '/api/v1/characters?locale=xxYY'
 show GET '/api/v1/characters?name=%20'
+show GET '/api/v1/characters?guildName=%20'
 
 printf '\n'

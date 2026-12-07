@@ -21,19 +21,19 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 `
 
 type CountCharactersParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
 }
 
 // GET /api/v1/characters - the list and its count (stage 5).
@@ -76,6 +76,27 @@ type CountCharactersParams struct {
 // search is not indexable by a B-tree in principle; on a private server's few thousand
 // rows the scan is cheap, and any optimization will be a separate stage that does not
 // touch the frozen db/schema.
+//
+// guild_name_like is the same shape over guild.name: the ?guildName= filter stopped being a
+// whole-name match, "(? IS NULL OR g.name = ?)" became a LIKE (measurements in
+// discovery/endpoint/api/v1/characters/06-guild-filter.sql).
+// The difference between the two search columns is the collation: guild.name is
+// varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, where a plain LIKE is
+// already case insensitive - '%dyn%', '%DYN%' and '%DyN%' find the same guilds - and the
+// collation folds accents as well, so 'cafe' finds a guild spelled 'Cafe with accent'.
+// LOWER is kept around both operands anyway: the two search predicates then read alike and
+// the repository escapes both with one helper, and the answer no longer depends on which
+// collation the comparison resolves to. The column has coercibility 2 and the driver's
+// parameter carries the connection collation (utf8mb4_0900_ai_ci) at coercibility 4, so the
+// column wins and there is no "illegal mix of collations" to fail on - every statement in
+// 06 runs that comparison without an error.
+//
+// The predicate also decides what happens to guild-less characters: their g.name is NULL,
+// NULL LIKE anything is NULL, so ?guildName= never answers a character without a guild (48
+// of the 51 seeded rows pass even a pattern that matches every guild name). There is no index
+// on guild.name and a leading % would make any index useless, yet the filter is not a roster
+// scan: EXPLAIN reads guild first (PRIMARY only, 21 rows on the seed) and descends through
+// guild_member.guildid_key to the PRIMARYs of characters and account.
 func (q *Queries) CountCharacters(ctx context.Context, arg CountCharactersParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countCharacters,
 		arg.Race,
@@ -86,8 +107,8 @@ func (q *Queries) CountCharacters(ctx context.Context, arg CountCharactersParams
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -110,7 +131,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.class, c.guid
@@ -118,15 +139,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByClassAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByClassAscRow struct {
@@ -151,8 +172,8 @@ func (q *Queries) ListCharactersByClassAsc(ctx context.Context, arg ListCharacte
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -203,7 +224,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.class DESC, c.guid DESC
@@ -211,15 +232,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByClassDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByClassDescRow struct {
@@ -244,8 +265,8 @@ func (q *Queries) ListCharactersByClassDesc(ctx context.Context, arg ListCharact
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -296,7 +317,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.gender, c.guid
@@ -304,15 +325,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByGenderAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByGenderAscRow struct {
@@ -337,8 +358,8 @@ func (q *Queries) ListCharactersByGenderAsc(ctx context.Context, arg ListCharact
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -389,7 +410,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.gender DESC, c.guid DESC
@@ -397,15 +418,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByGenderDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByGenderDescRow struct {
@@ -430,8 +451,8 @@ func (q *Queries) ListCharactersByGenderDesc(ctx context.Context, arg ListCharac
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -482,7 +503,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY g.name, c.guid
@@ -490,15 +511,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByGuildNameAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByGuildNameAscRow struct {
@@ -523,8 +544,8 @@ func (q *Queries) ListCharactersByGuildNameAsc(ctx context.Context, arg ListChar
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -575,7 +596,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY g.name DESC, c.guid DESC
@@ -583,15 +604,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByGuildNameDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByGuildNameDescRow struct {
@@ -616,8 +637,8 @@ func (q *Queries) ListCharactersByGuildNameDesc(ctx context.Context, arg ListCha
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -668,7 +689,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.guid
@@ -676,15 +697,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByIDAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByIDAscRow struct {
@@ -709,8 +730,8 @@ func (q *Queries) ListCharactersByIDAsc(ctx context.Context, arg ListCharactersB
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -761,7 +782,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.guid DESC
@@ -769,15 +790,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByIDDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByIDDescRow struct {
@@ -802,8 +823,8 @@ func (q *Queries) ListCharactersByIDDesc(ctx context.Context, arg ListCharacters
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -854,7 +875,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY is_bot, c.guid
@@ -862,15 +883,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByIsBotAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByIsBotAscRow struct {
@@ -895,8 +916,8 @@ func (q *Queries) ListCharactersByIsBotAsc(ctx context.Context, arg ListCharacte
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -947,7 +968,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY is_bot DESC, c.guid DESC
@@ -955,15 +976,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByIsBotDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByIsBotDescRow struct {
@@ -988,8 +1009,8 @@ func (q *Queries) ListCharactersByIsBotDesc(ctx context.Context, arg ListCharact
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -1040,7 +1061,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.level, c.guid
@@ -1048,15 +1069,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByLevelAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByLevelAscRow struct {
@@ -1081,8 +1102,8 @@ func (q *Queries) ListCharactersByLevelAsc(ctx context.Context, arg ListCharacte
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -1133,7 +1154,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.level DESC, c.guid DESC
@@ -1141,15 +1162,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByLevelDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByLevelDescRow struct {
@@ -1174,8 +1195,8 @@ func (q *Queries) ListCharactersByLevelDesc(ctx context.Context, arg ListCharact
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -1226,7 +1247,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.name, c.guid
@@ -1234,15 +1255,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByNameAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByNameAscRow struct {
@@ -1267,8 +1288,8 @@ func (q *Queries) ListCharactersByNameAsc(ctx context.Context, arg ListCharacter
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -1319,7 +1340,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.name DESC, c.guid DESC
@@ -1327,15 +1348,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByNameDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByNameDescRow struct {
@@ -1360,8 +1381,8 @@ func (q *Queries) ListCharactersByNameDesc(ctx context.Context, arg ListCharacte
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -1412,7 +1433,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.race, c.guid
@@ -1420,15 +1441,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByRaceAscParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByRaceAscRow struct {
@@ -1453,8 +1474,8 @@ func (q *Queries) ListCharactersByRaceAsc(ctx context.Context, arg ListCharacter
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
@@ -1505,7 +1526,7 @@ WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
   AND (? IS NULL OR gm.guildid = ?)
-  AND (? IS NULL OR g.name = ?)
+  AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
   AND (? IS NULL OR LOWER(c.name) LIKE LOWER(?))
 ORDER BY c.race DESC, c.guid DESC
@@ -1513,15 +1534,15 @@ LIMIT ? OFFSET ?
 `
 
 type ListCharactersByRaceDescParams struct {
-	Race      sql.NullInt16
-	Class     sql.NullInt16
-	Gender    sql.NullInt16
-	GuildID   sql.NullInt32
-	GuildName sql.NullString
-	IsBot     sql.NullString
-	NameLike  sql.NullString
-	Limit     int32
-	Offset    int32
+	Race          sql.NullInt16
+	Class         sql.NullInt16
+	Gender        sql.NullInt16
+	GuildID       sql.NullInt32
+	GuildNameLike sql.NullString
+	IsBot         sql.NullString
+	NameLike      sql.NullString
+	Limit         int32
+	Offset        int32
 }
 
 type ListCharactersByRaceDescRow struct {
@@ -1546,8 +1567,8 @@ func (q *Queries) ListCharactersByRaceDesc(ctx context.Context, arg ListCharacte
 		arg.Gender,
 		arg.GuildID,
 		arg.GuildID,
-		arg.GuildName,
-		arg.GuildName,
+		arg.GuildNameLike,
+		arg.GuildNameLike,
 		arg.IsBot,
 		arg.IsBot,
 		arg.NameLike,
