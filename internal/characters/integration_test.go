@@ -21,8 +21,9 @@ import (
 // Integration tests run against the seeded test database (make testdb + make seed);
 // without TEST_DB_HOST they skip, exactly like the db package ones. The expected
 // numbers are the fixture coverage written in testdata/seed/README.md and verified by
-// discovery/endpoint/api/v1/characters/04-verify-fixtures.sql: 51 characters, 44 bots,
-// 7 players, 3 guild-less, guild 21 "Restless Fools" with 7 members of which 2 are bots.
+// discovery/endpoint/api/v1/characters/04-verify-fixtures.sql: 58 characters, 51 bots,
+// 7 players, 10 guild-less, 48 memberships, guild 21 "Restless Fools" with 7 members of
+// which 2 are bots.
 
 func integrationService(t *testing.T) *Service {
 	t.Helper()
@@ -84,14 +85,14 @@ func TestIntegrationCharactersListBaseline(t *testing.T) {
 	svc := integrationService(t)
 
 	cards, meta := ask(t, svc, "")
-	assert.Equal(t, int64(51), meta.Total)
+	assert.Equal(t, int64(58), meta.Total)
 	assert.Equal(t, 1, meta.Page)
 	assert.Equal(t, 50, meta.PerPage)
 	assert.Equal(t, "id", meta.Sort)
 	assert.Equal(t, "asc", meta.Order)
 	assert.Equal(t, "enUS", meta.Locale)
 
-	require.Len(t, cards, 50, "the default page holds 50 of the 51 rows")
+	require.Len(t, cards, 50, "the default page holds 50 of the 58 rows")
 	for i := 1; i < len(cards); i++ {
 		assert.Greater(t, cards[i].ID, cards[i-1].ID, "the default order is id asc")
 	}
@@ -104,10 +105,25 @@ func TestIntegrationCharactersListBaseline(t *testing.T) {
 			players++
 		}
 	}
-	// The page drops the very last row (guid 2508, a player of IDIEALOT), so every
-	// bot and six of the seven players sit on it.
-	assert.Equal(t, 44, bots)
-	assert.Equal(t, 6, players)
+	// The eight rows the page drops are the eight highest guids, and seven of them are
+	// the player characters of the seed (2501..2508), so the default page is bots only
+	// and the second page carries the players.
+	assert.Equal(t, 50, bots)
+	assert.Zero(t, players)
+
+	second, meta := ask(t, svc, "page=2")
+	require.Len(t, second, 8, "58 rows make the second page the short one")
+	assert.Equal(t, int64(58), meta.Total)
+	restBots := 0
+	for _, card := range second {
+		if !card.IsBot {
+			players++
+		} else {
+			restBots++
+		}
+	}
+	assert.Equal(t, 7, players, "the seven player characters sit on the second page")
+	assert.Equal(t, 1, restBots, "and the last bot by guid, 1866 Aukpi")
 }
 
 func TestIntegrationCharactersPagination(t *testing.T) {
@@ -115,7 +131,7 @@ func TestIntegrationCharactersPagination(t *testing.T) {
 
 	page1, meta := ask(t, svc, "page=1&perPage=5")
 	require.Len(t, page1, 5)
-	assert.Equal(t, int64(51), meta.Total)
+	assert.Equal(t, int64(58), meta.Total)
 
 	page3, meta := ask(t, svc, "page=3&perPage=5")
 	require.Len(t, page3, 5)
@@ -127,21 +143,22 @@ func TestIntegrationCharactersPagination(t *testing.T) {
 		}
 	}
 
-	last, meta := ask(t, svc, "page=11&perPage=5")
-	require.Len(t, last, 1, "the last page carries the remaining row")
-	assert.Equal(t, int64(51), meta.Total)
+	// 58 rows are twelve pages of five: eleven full ones and a tail of three.
+	last, meta := ask(t, svc, "page=12&perPage=5")
+	require.Len(t, last, 3, "the last page carries the remaining rows")
+	assert.Equal(t, int64(58), meta.Total)
 
-	empty, meta := ask(t, svc, "page=12&perPage=5")
+	empty, meta := ask(t, svc, "page=13&perPage=5")
 	assert.Empty(t, empty)
-	assert.Equal(t, int64(51), meta.Total, "a page past the end is empty but the total stands")
+	assert.Equal(t, int64(58), meta.Total, "a page past the end is empty but the total stands")
 }
 
 func TestIntegrationCharactersIsBotFilter(t *testing.T) {
 	svc := integrationService(t)
 
 	bots, meta := ask(t, svc, "isBot=true&perPage=100")
-	assert.Equal(t, int64(44), meta.Total)
-	assert.Len(t, bots, 44)
+	assert.Equal(t, int64(51), meta.Total)
+	assert.Len(t, bots, 51)
 	for _, card := range bots {
 		assert.True(t, card.IsBot)
 	}
@@ -153,8 +170,8 @@ func TestIntegrationCharactersIsBotFilter(t *testing.T) {
 	}
 
 	all, meta := ask(t, svc, "isBot=all&perPage=100")
-	assert.Equal(t, int64(51), meta.Total)
-	assert.Len(t, all, 51)
+	assert.Equal(t, int64(58), meta.Total)
+	assert.Len(t, all, 58)
 }
 
 func TestIntegrationCharactersValueFilters(t *testing.T) {
@@ -169,8 +186,8 @@ func TestIntegrationCharactersValueFilters(t *testing.T) {
 		{"race=21", 0},  // in range, NPC
 		{"class=11", 3}, // Druid
 		{"class=10", 0}, // unused id
-		{"gender=0", 23},
-		{"gender=1", 28},
+		{"gender=0", 26},
+		{"gender=1", 32},
 		{"guildId=999", 0},
 		{"guildName=NoSuchGuild", 0}, // a search term that simply does not occur
 	}
@@ -189,8 +206,8 @@ func TestIntegrationCharactersNameFilter(t *testing.T) {
 		term  string
 		total int64
 	}{
-		{"a", 31},
-		{"A", 31},
+		{"a", 37},
+		{"A", 37},
 		{"ke", 2},
 		{"adnin", 1},
 		{"ADNIN", 1},
@@ -236,7 +253,7 @@ func TestIntegrationCharactersNameFilterIgnoresCase(t *testing.T) {
 }
 
 // An unescaped wildcard would match rows the user did not ask for: % is every row, _ is
-// any single character, so the seed would answer 51 and 51. The escaping in
+// any single character, so the seed would answer 58 and 58. The escaping in
 // repository.likePattern is what keeps these at zero.
 func TestIntegrationCharactersNameFilterEscapesWildcards(t *testing.T) {
 	svc := integrationService(t)
@@ -254,10 +271,10 @@ func TestIntegrationCharactersNameFilterCombines(t *testing.T) {
 	svc := integrationService(t)
 
 	bots, meta := ask(t, svc, "name=a&isBot=true&perPage=100")
-	assert.Equal(t, int64(27), meta.Total)
+	assert.Equal(t, int64(33), meta.Total)
 	players, meta := ask(t, svc, "name=a&isBot=false&perPage=100")
 	assert.Equal(t, int64(4), meta.Total)
-	assert.Equal(t, int64(31), int64(len(bots)+len(players)), "bots plus players are the unfiltered search")
+	assert.Equal(t, int64(37), int64(len(bots)+len(players)), "bots plus players are the unfiltered search")
 
 	_, meta = ask(t, svc, "name=e&race=4&perPage=100")
 	assert.Equal(t, int64(4), meta.Total)
@@ -268,14 +285,14 @@ func TestIntegrationCharactersNameFilterCombines(t *testing.T) {
 	// Sorting and paging over a searched selection: utf8mb4_bin byte order, guid as the
 	// secondary key, the total standing on every page.
 	page1, meta := ask(t, svc, "name=a&sort=name&order=desc&perPage=10")
-	assert.Equal(t, int64(31), meta.Total)
+	assert.Equal(t, int64(37), meta.Total)
 	require.Len(t, page1, 10)
-	assert.Equal(t, "Zanlatha", page1[0].Name)
-	assert.Equal(t, "Vahkon", page1[2].Name)
+	assert.Equal(t, "Zarle", page1[0].Name)
+	assert.Equal(t, "Yatarrin", page1[2].Name)
 
 	last, meta := ask(t, svc, "name=a&sort=name&order=desc&page=4&perPage=10")
-	assert.Equal(t, int64(31), meta.Total)
-	assert.Len(t, last, 1, "the tail of the selection sits on the fourth page")
+	assert.Equal(t, int64(37), meta.Total)
+	assert.Len(t, last, 7, "the tail of the selection sits on the fourth page")
 }
 
 // The ?guildName= fixture numbers, all of them measured on this seed
@@ -317,9 +334,11 @@ func TestIntegrationCharactersGuildFilter(t *testing.T) {
 	}
 }
 
-// Three guild-less characters sit in the seed (guids 3, 2501, 2503) and no ?guildName= term
-// can reach them: their g.name is NULL, and NULL LIKE anything is NULL. The 48 members of
-// this seed are the ceiling of the filter, and a broad term like "e" stays below it.
+// Ten guild-less characters sit in the seed (3, 29, 468, 469, 506, 1737, 1775, 1866,
+// 2501, 2503 - the arena captains and the small alts the card fixtures added are among
+// them) and no ?guildName= term can reach them: their g.name is NULL, and NULL LIKE
+// anything is NULL. The 48 members of this seed are the ceiling of the filter, and a
+// broad term like "e" stays below it.
 func TestIntegrationCharactersGuildFilterNeverAnswersGuildless(t *testing.T) {
 	svc := integrationService(t)
 
@@ -456,16 +475,16 @@ func TestIntegrationCharactersGuildlessCards(t *testing.T) {
 	// Sorting by guildName puts the guild-less rows first in asc order (MySQL NULL
 	// order), and their guild block is absent from the JSON (dto.go, handler_test).
 	cards, meta := ask(t, svc, "sort=guildName&perPage=100")
-	assert.Equal(t, int64(51), meta.Total)
-	require.Len(t, cards, 51)
+	assert.Equal(t, int64(58), meta.Total)
+	require.Len(t, cards, 58)
 
 	guildless := 0
-	for _, card := range cards[:3] {
+	for _, card := range cards[:10] {
 		assert.Nil(t, card.Guild)
 		guildless++
 	}
-	assert.Equal(t, 3, guildless, "the three guild-less characters lead the asc order")
-	for _, card := range cards[3:] {
+	assert.Equal(t, 10, guildless, "the ten guild-less characters lead the asc order")
+	for _, card := range cards[10:] {
 		assert.NotNil(t, card.Guild)
 	}
 }
@@ -480,11 +499,11 @@ func TestIntegrationCharactersSorting(t *testing.T) {
 	}
 	wants := []firstWant{
 		{"sort=id&order=desc", 2508},
-		{"sort=name&order=asc", 47},    // "Adnin", utf8mb4_bin collation
-		{"sort=level&order=asc", 2501}, // level 1
-		{"sort=level&order=desc", 377}, // level 80
-		{"sort=race&order=desc", 437},  // race 11
-		{"sort=isBot&order=asc", 2501}, // players first (0), then bots
+		{"sort=name&order=asc", 47},     // "Adnin", utf8mb4_bin collation
+		{"sort=level&order=asc", 2501},  // level 1
+		{"sort=level&order=desc", 1775}, // level 80, the highest guid of them
+		{"sort=race&order=desc", 437},   // race 11
+		{"sort=isBot&order=asc", 2501},  // players first (0), then bots
 	}
 	for _, w := range wants {
 		cards, _ := ask(t, svc, w.query+"&perPage=1")
@@ -496,7 +515,7 @@ func TestIntegrationCharactersSorting(t *testing.T) {
 	for _, field := range sortableFields {
 		for _, order := range []string{"asc", "desc"} {
 			cards, _ := ask(t, svc, fmt.Sprintf("sort=%s&order=%s&perPage=100", field, order))
-			require.Len(t, cards, 51)
+			require.Len(t, cards, 58)
 			assertSorted(t, cards, field, order == "desc")
 		}
 	}
