@@ -90,3 +90,34 @@ func TestGendersDictionary(t *testing.T) {
 	_, ok := GenderName(2)
 	assert.False(t, ok)
 }
+
+// The reference lists served by GET /api/v1/catalog/* must be deterministic and
+// hold exactly the playable values: races 1..11 without 9, classes 1..11 without
+// 10, genders 0 and 1 - sorted by code ascending.
+func TestReferenceListsAreSortedPlayableValues(t *testing.T) {
+	raceList := Races()
+	require.Len(t, raceList, len(races))
+	wantRaceCodes := []uint8{1, 2, 3, 4, 5, 6, 7, 8, 10, 11}
+	for i, e := range raceList {
+		assert.Equal(t, wantRaceCodes[i], e.Code)
+		name, ok := RaceName(e.Code)
+		require.True(t, ok)
+		assert.Equal(t, name, e.Name)
+		faction, ok := FactionOf(e.Code)
+		require.True(t, ok)
+		assert.Equal(t, faction, e.Faction)
+	}
+
+	classList := Classes()
+	require.Len(t, classList, len(classes))
+	wantClassCodes := []uint8{1, 2, 3, 4, 5, 6, 7, 8, 9, 11}
+	for i, e := range classList {
+		assert.Equal(t, wantClassCodes[i], e.Code)
+		name, ok := ClassName(e.Code)
+		require.True(t, ok)
+		assert.Equal(t, name, e.Name)
+	}
+
+	genderList := Genders()
+	assert.Equal(t, []GenderEntry{{GenderMale, "Male"}, {GenderFemale, "Female"}}, genderList)
+}

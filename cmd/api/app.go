@@ -15,6 +15,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	gendb "acore-api/db/gen/characters"
+	"acore-api/internal/catalogapi"
 	"acore-api/internal/characters"
 	"acore-api/internal/config"
 	"acore-api/internal/platform/db"
@@ -34,10 +35,11 @@ const description = `acore-api — REST API поверх баз WotLK-серве
 и справочной базы aowow: персонажи, квесты, предметы, гильдии, команды арены,
 достижения. Авторизация ещё не включена — API открыт.
 
-Текущее состояние (этап 5): настройки HTTP-сервера и доступа к базе, служебные GET /healthz
+Текущее состояние (этап 6): настройки HTTP-сервера и доступа к базе, служебные GET /healthz
 и GET /readyz, проверка доступности базы и её пяти схем на старте, список персонажей
 GET /api/v1/characters с пагинацией, фильтрами (guildId, guildName, race, class, gender,
-isBot), сортировкой и локалью.
+isBot), сортировкой и локалью, справочники для фронта GET /api/v1/catalog/races,
+/catalog/classes и /catalog/genders — словари рас, классов и полов.
 
 Примеры:
   cp .env.example .env                    # адрес слушания и доступ к базе
@@ -46,6 +48,7 @@ isBot), сортировкой и локалью.
   api --host 0.0.0.0 --port 8080          # вывод наружу, например из-под podman
   curl http://127.0.0.1:8080/readyz       # проверка, что сервис и база живы
   curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
+  curl 'http://127.0.0.1:8080/api/v1/catalog/races'          # справочник рас с фракциями
 
 Настройки читаются из .env и переменных окружения; приоритет у флага командной строки:
 флаг > переменная окружения > .env > значение по умолчанию.
@@ -158,6 +161,10 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 		cfg.DefaultLocale,
 		logger,
 	).Register(engine)
+
+	// The reference dictionaries are static Go data from internal/catalog, no
+	// database access, so the handler carries only the default locale.
+	catalogapi.NewHandler(catalogapi.NewService(), cfg.DefaultLocale).Register(engine)
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
