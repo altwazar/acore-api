@@ -26,11 +26,20 @@ show GET '/api/v1/characters?isBot=false&perPage=10'
 show GET '/api/v1/characters?guildName=Restless%20Fools&sort=name'
 show GET '/api/v1/characters?guildId=21&isBot=true'
 show GET '/api/v1/characters?race=4&class=11&gender=1&perPage=5'
+# The ?name= search is a case-insensitive substring: characters.name is stored in
+# utf8mb4_bin, so the query lowercases both sides of the LIKE and these two agree.
+show GET '/api/v1/characters?name=ke&sort=name'
+show GET '/api/v1/characters?name=KE&sort=name'
+show GET '/api/v1/characters?name=a&isBot=false&perPage=10'
 show GET '/api/v1/characters?locale=ruRU&perPage=1'
 
 # Valid filters with no rows: empty data, total 0, not an error.
 show GET '/api/v1/characters?race=9'
 show GET '/api/v1/characters?guildId=999'
+# %25 is the percent sign: LIKE wildcards of the term are escaped and searched for as
+# characters, so this is an ordinary term that matches no name.
+show GET '/api/v1/characters?name=%25'
+show GET '/api/v1/characters?name=NoSuchNameAtAll'
 
 # Reference dictionaries: static lists sorted by code, meta only total+locale.
 show GET '/api/v1/catalog/races'
@@ -48,5 +57,6 @@ show GET '/api/v1/characters?sort=faction'
 show GET '/api/v1/characters?race=99'
 show GET '/api/v1/characters?isBot=yes'
 show GET '/api/v1/characters?locale=xxYY'
+show GET '/api/v1/characters?name=%20'
 
 printf '\n'
