@@ -15,9 +15,11 @@ import (
 	"github.com/urfave/cli/v3"
 
 	gendb "acore-api/db/gen/characters"
+	gendbguilds "acore-api/db/gen/guilds"
 	"acore-api/internal/catalogapi"
 	"acore-api/internal/characters"
 	"acore-api/internal/config"
+	"acore-api/internal/guilds"
 	"acore-api/internal/platform/db"
 	"acore-api/internal/platform/httpx"
 )
@@ -39,7 +41,8 @@ const description = `acore-api — REST API поверх баз WotLK-серве
 и GET /readyz, проверка доступности базы и её пяти схем на старте, список персонажей
 GET /api/v1/characters с пагинацией, фильтрами (guildId, guildName, race, class, gender,
 isBot), сортировкой и локалью, справочники для фронта GET /api/v1/catalog/races,
-/catalog/classes и /catalog/genders — словари рас, классов и полов.
+/catalog/classes и /catalog/genders — словари рас, классов и полов, и GET
+/api/v1/catalog/guilds — полный список гильдий {id, name} для автодополнения фронта.
 
 Примеры:
   cp .env.example .env                    # адрес слушания и доступ к базе
@@ -49,6 +52,7 @@ isBot), сортировкой и локалью, справочники для 
   curl http://127.0.0.1:8080/readyz       # проверка, что сервис и база живы
   curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
   curl 'http://127.0.0.1:8080/api/v1/catalog/races'          # справочник рас с фракциями
+  curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'         # гильдии {id, name} для автодополнения
 
 Настройки читаются из .env и переменных окружения; приоритет у флага командной строки:
 флаг > переменная окружения > .env > значение по умолчанию.
@@ -158,6 +162,14 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 
 	characters.NewHandler(
 		characters.NewService(characters.NewSQLCRepository(gendb.New(database.Pool()))),
+		cfg.DefaultLocale,
+		logger,
+	).Register(engine)
+
+	// The guild directory reads the guild table, so it is a feature package with
+	// a repository, not a static dictionary; it just lives under /catalog.
+	guilds.NewHandler(
+		guilds.NewService(guilds.NewSQLCRepository(gendbguilds.New(database.Pool()))),
 		cfg.DefaultLocale,
 		logger,
 	).Register(engine)

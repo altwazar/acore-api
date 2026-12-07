@@ -22,3 +22,13 @@ sql:
       go:
         package: "gendb"
         out: "db/gen/characters"
+
+  # The guild directory reads one table, so only its own schema is parsed.
+  - engine: "mysql"
+    queries: "db/queries/guilds"
+    schema:
+      - "db/sqlc/acore_characters.sql"
+    gen:
+      go:
+        package: "gendb"
+        out: "db/gen/guilds"
