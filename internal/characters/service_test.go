@@ -49,11 +49,12 @@ func TestParseQueryDefaults(t *testing.T) {
 	assert.Nil(t, q.Gender)
 	assert.Nil(t, q.GuildID)
 	assert.Nil(t, q.GuildName)
+	assert.Nil(t, q.Name, "no name parameter means no search")
 	assert.Nil(t, q.IsBot, "no isBot parameter means all")
 }
 
 func TestParseQueryAcceptsFilters(t *testing.T) {
-	q, err := url.ParseQuery("race=4&class=11&gender=0&guildId=21&guildName=Restless+Fools&isBot=true&page=2&perPage=10&sort=guildName&order=desc&locale=ruRU")
+	q, err := url.ParseQuery("race=4&class=11&gender=0&guildId=21&guildName=Restless+Fools&name=+KeLeS+&isBot=true&page=2&perPage=10&sort=guildName&order=desc&locale=ruRU")
 	require.NoError(t, err)
 
 	parsed, err := ParseQuery(q, "enUS")
@@ -68,6 +69,8 @@ func TestParseQueryAcceptsFilters(t *testing.T) {
 	assert.Equal(t, int32(21), *parsed.GuildID)
 	require.NotNil(t, parsed.GuildName)
 	assert.Equal(t, "Restless Fools", *parsed.GuildName)
+	require.NotNil(t, parsed.Name)
+	assert.Equal(t, "KeLeS", *parsed.Name, "the term is trimmed but keeps its case")
 	require.NotNil(t, parsed.IsBot)
 	assert.True(t, *parsed.IsBot)
 	assert.Equal(t, 2, parsed.Page)
@@ -80,7 +83,9 @@ func TestParseQueryAcceptsFilters(t *testing.T) {
 // In-range but unknown ids (race 9 is the NPC Goblin, class 10 is unused) parse
 // fine: the selection is empty, the request is not.
 func TestParseQueryValidButEmptyIdsParse(t *testing.T) {
-	for _, query := range []string{"race=9", "race=21", "class=10", "guildId=999"} {
+	// A name longer than varchar(12) is a term nothing can match: it parses and the
+	// selection comes back empty, exactly like an unused id does.
+	for _, query := range []string{"race=9", "race=21", "class=10", "guildId=999", "name=aaaaaaaaaaaaa"} {
 		q, err := url.ParseQuery(query)
 		require.NoError(t, err)
 		_, err = ParseQuery(q, "enUS")
@@ -98,6 +103,7 @@ func TestParseQueryRejectsBadParameters(t *testing.T) {
 		{"guildId=0", "guildId"},
 		{"guildId=-5", "guildId"},
 		{"guildName=%20", "guildName"},
+		{"name=%20", "name"},
 		{"isBot=yes", "isBot"},
 		{"sort=faction", "sort"},
 		{"sort=guildId", "sort"},
@@ -111,6 +117,21 @@ func TestParseQueryRejectsBadParameters(t *testing.T) {
 		_, err = ParseQuery(q, "enUS")
 		require.Errorf(t, err, "query %q must be rejected", tc.query)
 		assert.Contains(t, err.Error(), tc.wantFragment)
+	}
+}
+
+// The LIKE wildcards are characters of the term, never operators: ?name=% and
+// ?name=_ arrive at the service untouched, and the repository escapes them where the
+// LIKE is built. A term made only of wildcards is therefore a valid search that finds
+// nothing, not a bad request.
+func TestParseQueryNameWildcardsAreOrdinaryCharacters(t *testing.T) {
+	for _, term := range []string{"%", "_", `\`, "%_%", `a\%b`} {
+		values := url.Values{}
+		values.Set("name", term)
+		parsed, err := ParseQuery(values, "enUS")
+		require.NoErrorf(t, err, "term %q must parse", term)
+		require.NotNil(t, parsed.Name)
+		assert.Equalf(t, term, *parsed.Name, "term %q must survive the parser as is", term)
 	}
 }
 
@@ -182,7 +203,7 @@ func TestServiceListPassesFiltersAndPage(t *testing.T) {
 	repo := &fakeRepository{total: 7}
 	svc := NewService(repo)
 
-	q, err := ParseQuery(mustQuery("race=4&guildId=21&isBot=false&page=2&perPage=3&sort=name"), "enUS")
+	q, err := ParseQuery(mustQuery("race=4&guildId=21&name=ke&isBot=false&page=2&perPage=3&sort=name"), "enUS")
 	require.NoError(t, err)
 
 	_, _, err = svc.List(context.Background(), q)
@@ -192,6 +213,8 @@ func TestServiceListPassesFiltersAndPage(t *testing.T) {
 	assert.Equal(t, uint8(4), *repo.lastF.Race)
 	require.NotNil(t, repo.lastF.GuildID)
 	assert.Equal(t, int32(21), *repo.lastF.GuildID)
+	require.NotNil(t, repo.lastF.Name)
+	assert.Equal(t, "ke", *repo.lastF.Name, "the repository receives the term, not a LIKE pattern")
 	require.NotNil(t, repo.lastF.IsBot)
 	assert.False(t, *repo.lastF.IsBot)
 	assert.Equal(t, []any{"name", "asc", 3, 3}, repo.lastBy, "limit=perPage, offset=(page-1)*perPage")

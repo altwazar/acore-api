@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,14 +60,23 @@ func ask(t *testing.T, svc *Service, rawQuery string) ([]Card, httpx.ListMeta) {
 
 	q, err := url.ParseQuery(rawQuery)
 	require.NoError(t, err)
-	parsed, err := ParseQuery(q, "enUS")
-	require.NoErrorf(t, err, "query %q must be valid", rawQuery)
+	return askRaw(t, svc, q)
+}
+
+// askRaw takes the decoded values directly, which is how a search term built of LIKE
+// wildcards is asked for: url.ParseQuery reads a bare % as the start of an escape
+// sequence, while the handler receives the value already decoded from the request URL.
+func askRaw(t *testing.T, svc *Service, values url.Values) ([]Card, httpx.ListMeta) {
+	t.Helper()
+
+	parsed, err := ParseQuery(values, "enUS")
+	require.NoErrorf(t, err, "query %v must be valid", values)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	cards, meta, err := svc.List(ctx, parsed)
-	require.NoErrorf(t, err, "query %q", rawQuery)
+	require.NoErrorf(t, err, "query %v", values)
 	return cards, meta
 }
 
@@ -168,6 +178,104 @@ func TestIntegrationCharactersValueFilters(t *testing.T) {
 		_, meta := ask(t, svc, tc.query+"&perPage=100")
 		assert.Equalf(t, tc.total, meta.Total, "query %q", tc.query)
 	}
+}
+
+// The ?name= fixture numbers, all of them measured on this seed
+// (discovery/endpoint/api/v1/characters/05-name-filter.sql).
+func TestIntegrationCharactersNameFilter(t *testing.T) {
+	svc := integrationService(t)
+
+	cases := []struct {
+		term  string
+		total int64
+	}{
+		{"a", 31},
+		{"A", 31},
+		{"ke", 2},
+		{"adnin", 1},
+		{"ADNIN", 1},
+		{"AdNiN", 1},
+		{"del", 1},
+		{"zzz", 0},
+		{"%", 0},
+		{"_", 0},
+		{`\`, 0},
+		{"%a%", 0},
+		{"aaaaaaaaaaaaa", 0}, // varchar(12) holds no name this long, so nothing matches
+	}
+	for _, tc := range cases {
+		cards, meta := askRaw(t, svc, url.Values{"name": []string{tc.term}})
+		assert.Equalf(t, tc.total, meta.Total, "term %q", tc.term)
+		assert.Lenf(t, cards, int(tc.total), "term %q: the page matches the total", tc.term)
+		for _, card := range cards {
+			assert.Truef(t, strings.Contains(strings.ToLower(card.Name), strings.ToLower(tc.term)),
+				"term %q: %q does not contain it", tc.term, card.Name)
+		}
+	}
+}
+
+// The column is utf8mb4_bin, so a plain LIKE would be case sensitive; the queries wrap
+// both sides in LOWER. The three spellings of one name must therefore be the same
+// selection - the same row, found by the count and by the page.
+func TestIntegrationCharactersNameFilterIgnoresCase(t *testing.T) {
+	svc := integrationService(t)
+
+	var first []Card
+	for _, term := range []string{"adnin", "ADNIN", "AdNiN", " AdNiN "} {
+		cards, meta := askRaw(t, svc, url.Values{"name": []string{term}})
+		assert.Equalf(t, int64(1), meta.Total, "term %q", term)
+		require.Lenf(t, cards, 1, "term %q", term)
+		assert.Equalf(t, int32(47), cards[0].ID, "term %q finds Adnin", term)
+		assert.Equalf(t, "Adnin", cards[0].Name, "term %q answers the stored spelling", term)
+		if first == nil {
+			first = cards
+		} else {
+			assert.Equal(t, first[0].ID, cards[0].ID)
+		}
+	}
+}
+
+// An unescaped wildcard would match rows the user did not ask for: % is every row, _ is
+// any single character, so the seed would answer 51 and 51. The escaping in
+// repository.likePattern is what keeps these at zero.
+func TestIntegrationCharactersNameFilterEscapesWildcards(t *testing.T) {
+	svc := integrationService(t)
+
+	for _, term := range []string{"%", "_", `\`, "%_%", "a%a"} {
+		cards, meta := askRaw(t, svc, url.Values{"name": []string{term}})
+		assert.Zero(t, meta.Total, "term %q must be searched as literal characters", term)
+		assert.Empty(t, cards, "term %q", term)
+	}
+}
+
+// The search is an ordinary filter: it combines with the others, and meta.total keeps
+// describing the same selection as the page under sorting and pagination.
+func TestIntegrationCharactersNameFilterCombines(t *testing.T) {
+	svc := integrationService(t)
+
+	bots, meta := ask(t, svc, "name=a&isBot=true&perPage=100")
+	assert.Equal(t, int64(27), meta.Total)
+	players, meta := ask(t, svc, "name=a&isBot=false&perPage=100")
+	assert.Equal(t, int64(4), meta.Total)
+	assert.Equal(t, int64(31), int64(len(bots)+len(players)), "bots plus players are the unfiltered search")
+
+	_, meta = ask(t, svc, "name=e&race=4&perPage=100")
+	assert.Equal(t, int64(4), meta.Total)
+
+	_, meta = askRaw(t, svc, url.Values{"name": []string{"a"}, "guildId": []string{"21"}})
+	assert.Equal(t, int64(5), meta.Total)
+
+	// Sorting and paging over a searched selection: utf8mb4_bin byte order, guid as the
+	// secondary key, the total standing on every page.
+	page1, meta := ask(t, svc, "name=a&sort=name&order=desc&perPage=10")
+	assert.Equal(t, int64(31), meta.Total)
+	require.Len(t, page1, 10)
+	assert.Equal(t, "Zanlatha", page1[0].Name)
+	assert.Equal(t, "Vahkon", page1[2].Name)
+
+	last, meta := ask(t, svc, "name=a&sort=name&order=desc&page=4&perPage=10")
+	assert.Equal(t, int64(31), meta.Total)
+	assert.Len(t, last, 1, "the tail of the selection sits on the fourth page")
 }
 
 func TestIntegrationCharactersGuildFilterMixedBots(t *testing.T) {

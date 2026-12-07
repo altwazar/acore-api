@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	gendb "acore-api/db/gen/characters"
 )
@@ -17,6 +18,10 @@ type Filters struct {
 	Gender    *uint8
 	GuildID   *int32
 	GuildName *string
+	// Name is a search term for a case-insensitive substring of characters.name.
+	// It is the user's term, already trimmed: turning it into a LIKE pattern is the
+	// repository's job (see likePattern), not the service's.
+	Name *string
 	// IsBot narrows by the bot rule account.username LIKE 'rndbot%'; nil is "all".
 	IsBot *bool
 }
@@ -72,6 +77,37 @@ func nullString(v *string) sql.NullString {
 	return sql.NullString{String: *v, Valid: true}
 }
 
+// likePattern turns a search term into the LIKE pattern the queries expect: the term
+// wrapped in %...% (the field is a UI search box, so a substring is what the user can
+// type) with the LIKE wildcards of the term itself escaped. Escaping matters even
+// though a real character name never contains % or _: without it ?name=% would match
+// every row and read like a broken search. The backslash is MySQL's default escape
+// character, which stands while NO_BACKSLASH_ESCAPES is off the server's sql_mode
+// (measured on the test database,
+// discovery/endpoint/api/v1/characters/05-name-filter.sql); the integration
+// test that asks for a bare % answers an empty list, so a server that starts running
+// with that mode fails a test instead of quietly widening results.
+//
+// The case is not folded here: the queries wrap both sides of the LIKE in LOWER, so
+// the collation of the connection cannot make the search case sensitive.
+func likePattern(term *string) *string {
+	if term == nil {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteByte('%')
+	for _, r := range *term {
+		switch r {
+		case '\\', '%', '_':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('%')
+	p := b.String()
+	return &p
+}
+
 // nullBot maps the filter onto the generated sql.NullString parameter: the query
 // compares the boolean LIKE expression with the placeholder, and MySQL coerces '1'/'0'
 // to numbers there (the comparison EXECUTE ... USING performed in 02-filters.sql).
@@ -85,7 +121,7 @@ func nullBot(v *bool) sql.NullString {
 	return sql.NullString{String: "0", Valid: true}
 }
 
-// commonFilters are the six WHERE parameters; sqlc generated the same field set in
+// commonFilters are the seven WHERE parameters; sqlc generated the same field set in
 // every Params struct, so one value serves all seventeen queries.
 type commonFilters struct {
 	Race      sql.NullInt16
@@ -94,6 +130,7 @@ type commonFilters struct {
 	GuildID   sql.NullInt32
 	GuildName sql.NullString
 	IsBot     sql.NullString
+	NameLike  sql.NullString
 }
 
 func filterArgs(f Filters) commonFilters {
@@ -104,6 +141,7 @@ func filterArgs(f Filters) commonFilters {
 		GuildID:   nullInt32(f.GuildID),
 		GuildName: nullString(f.GuildName),
 		IsBot:     nullBot(f.IsBot),
+		NameLike:  nullString(likePattern(f.Name)),
 	}
 }
 
@@ -116,6 +154,7 @@ func (r *sqlcRepository) Count(ctx context.Context, f Filters) (int64, error) {
 		GuildID:   c.GuildID,
 		GuildName: c.GuildName,
 		IsBot:     c.IsBot,
+		NameLike:  c.NameLike,
 	})
 }
 
@@ -140,7 +179,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 
 	switch field {
 	case "id":
-		p := gendb.ListCharactersByIDAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByIDAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByIDAsc(ctx, p)
 			if err != nil {
@@ -162,7 +201,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "name":
-		p := gendb.ListCharactersByNameAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByNameAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByNameAsc(ctx, p)
 			if err != nil {
@@ -184,7 +223,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "level":
-		p := gendb.ListCharactersByLevelAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByLevelAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByLevelAsc(ctx, p)
 			if err != nil {
@@ -206,7 +245,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "gender":
-		p := gendb.ListCharactersByGenderAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByGenderAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByGenderAsc(ctx, p)
 			if err != nil {
@@ -228,7 +267,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "race":
-		p := gendb.ListCharactersByRaceAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByRaceAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByRaceAsc(ctx, p)
 			if err != nil {
@@ -250,7 +289,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "class":
-		p := gendb.ListCharactersByClassAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByClassAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByClassAsc(ctx, p)
 			if err != nil {
@@ -272,7 +311,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "isBot":
-		p := gendb.ListCharactersByIsBotAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByIsBotAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByIsBotAsc(ctx, p)
 			if err != nil {
@@ -294,7 +333,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	case "guildName":
-		p := gendb.ListCharactersByGuildNameAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, Limit: lim, Offset: off}
+		p := gendb.ListCharactersByGuildNameAscParams{Race: c.Race, Class: c.Class, Gender: c.Gender, GuildID: c.GuildID, GuildName: c.GuildName, IsBot: c.IsBot, NameLike: c.NameLike, Limit: lim, Offset: off}
 		if asc {
 			rows, err := r.q.ListCharactersByGuildNameAsc(ctx, p)
 			if err != nil {

@@ -30,7 +30,10 @@ type Query struct {
 	Gender    *uint8
 	GuildID   *int32
 	GuildName *string
-	IsBot     *bool
+	// Name is the ?name= search term: a case-insensitive substring of the character
+	// name, already trimmed. The exact-match guild filter is GuildName.
+	Name  *string
+	IsBot *bool
 
 	Page    int
 	PerPage int
@@ -46,6 +49,7 @@ func (q Query) filters() Filters {
 		Gender:    q.Gender,
 		GuildID:   q.GuildID,
 		GuildName: q.GuildName,
+		Name:      q.Name,
 		IsBot:     q.IsBot,
 	}
 }
@@ -53,8 +57,9 @@ func (q Query) filters() Filters {
 // ParseQuery validates the query string. Every rejection produces a human readable
 // Russian detail the handler can put into a 400 problem+json as is. A value that is
 // well formed but outside the game's id space (race=99) is a bad request; a value
-// that is in range but matches nobody (race=9, guildId=999) parses and answers an
-// empty list - the filters are over the data, not over a closed enum.
+// that is in range but matches nobody (race=9, guildId=999, a name longer than the
+// name column) parses and answers an empty list - the filters are over the data, not
+// over a closed enum.
 func ParseQuery(q url.Values, defLocale string) (Query, error) {
 	pagination, err := httpx.ParsePagination(q, defaultPerPage)
 	if err != nil {
@@ -93,6 +98,9 @@ func ParseQuery(q url.Values, defLocale string) (Query, error) {
 		return Query{}, err
 	}
 	if parsed.GuildName, err = parseGuildNameFilter(q.Get("guildName")); err != nil {
+		return Query{}, err
+	}
+	if parsed.Name, err = parseNameFilter(q.Get("name")); err != nil {
 		return Query{}, err
 	}
 	if parsed.IsBot, err = parseIsBotFilter(q.Get("isBot")); err != nil {
@@ -134,6 +142,23 @@ func parseGuildNameFilter(raw string) (*string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" {
 		return nil, fmt.Errorf("параметр guildName не может быть пустым")
+	}
+	return &name, nil
+}
+
+// parseNameFilter reads the ?name= search term the way guildName is read: trimmed, and
+// empty after trimming is a bad request rather than "match everything". The term is not
+// limited to 12 characters: characters.name is varchar(12), so a longer term can never
+// match and answers an empty list, which is the same rule race=9 or guildId=999 follows.
+// The LIKE wildcards in the term are kept as literal characters and escaped where the
+// LIKE is built (repository.likePattern), so ?name=% is a valid term that finds nothing.
+func parseNameFilter(raw string) (*string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return nil, fmt.Errorf("параметр name не может быть пустым")
 	}
 	return &name, nil
 }
