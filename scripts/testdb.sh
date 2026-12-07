@@ -86,7 +86,7 @@ apply_schema() {
   local filled
   filled=$(schemas_with_tables) || true
   if [ "${filled:-0}" -ge "${#SCHEMAS[@]}" ]; then
-    log "структура уже в томе (${table_count} таблиц), db/schema пропускаю"
+    log "структура уже в томе ($(table_count) таблиц), db/schema пропускаю"
     return 0
   fi
   if [ "${filled:-0}" -gt 0 ]; then
