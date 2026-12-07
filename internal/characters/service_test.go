@@ -13,7 +13,9 @@ import (
 )
 
 // fakeRepository records the last call and answers with canned data; the service
-// tests check both the answer shape and what reached the data layer.
+// tests check both the answer shape and what reached the data layer. The card fields
+// are canned answers of the seven card queries; a zero CardBase with cardOK=false is
+// the "no such character" case.
 type fakeRepository struct {
 	total  int64
 	rows   []Row
@@ -21,6 +23,16 @@ type fakeRepository struct {
 	calls  int
 	lastF  Filters
 	lastBy []any // field, order, limit, offset of the last List
+
+	card       CardBase
+	cardOK     bool
+	teams      []ArenaTeamRow
+	brackets   []ArenaBracketRow
+	ach        AchievementsRow
+	skillRows  []SkillRow
+	talentRows []TalentTreeRow
+	lastID     int32  // guid of the last card call
+	lastName   string // name of the last card call
 }
 
 func (f *fakeRepository) Count(ctx context.Context, fl Filters) (int64, error) {
@@ -34,6 +46,43 @@ func (f *fakeRepository) List(ctx context.Context, fl Filters, field, order stri
 	f.lastF = fl
 	f.lastBy = []any{field, order, limit, offset}
 	return f.rows, f.err
+}
+
+func (f *fakeRepository) CardBaseByID(ctx context.Context, id int32) (CardBase, bool, error) {
+	f.calls++
+	f.lastID = id
+	return f.card, f.cardOK, f.err
+}
+
+func (f *fakeRepository) CardBaseByName(ctx context.Context, name string) (CardBase, bool, error) {
+	f.calls++
+	f.lastName = name
+	return f.card, f.cardOK, f.err
+}
+
+func (f *fakeRepository) ArenaTeams(ctx context.Context, id int32) ([]ArenaTeamRow, error) {
+	f.lastID = id
+	return f.teams, f.err
+}
+
+func (f *fakeRepository) ArenaBrackets(ctx context.Context, id int32) ([]ArenaBracketRow, error) {
+	f.lastID = id
+	return f.brackets, f.err
+}
+
+func (f *fakeRepository) Achievements(ctx context.Context, id int32) (AchievementsRow, error) {
+	f.lastID = id
+	return f.ach, f.err
+}
+
+func (f *fakeRepository) Skills(ctx context.Context, id int32) ([]SkillRow, error) {
+	f.lastID = id
+	return f.skillRows, f.err
+}
+
+func (f *fakeRepository) TalentTrees(ctx context.Context, id int32) ([]TalentTreeRow, error) {
+	f.lastID = id
+	return f.talentRows, f.err
 }
 
 func TestParseQueryDefaults(t *testing.T) {

@@ -58,7 +58,7 @@ PREPARE character_card_base FROM
           g.name                         AS guild_name,
           gm.rank                        AS guild_rank,
           gr.rname                       AS guild_rank_name,
-          (g.leaderguid = c.guid)        AS guild_is_leader
+          CAST(COALESCE(g.leaderguid = c.guid, 0) AS SIGNED) AS guild_is_leader
      FROM acore_characters.characters AS c
      INNER JOIN acore_auth.account AS a ON a.id = c.account
      LEFT JOIN acore_playerbots.playerbots_account_type AS pat ON pat.account_id = c.account
@@ -73,6 +73,10 @@ EXECUTE character_card_base USING @g_member;
 -- 2507 Keles: guild 21 'Restless Fools', rank 0, rname 'Guild Master', guild_is_leader 1, bot_type
 -- NULL (the account ALTWAZAR is not a bot account). 506 Amaneia: no guild columns at all,
 -- bot_type 2. 2 Tatasia: guild 4 'Brotherhood of Twilight', rank 2, rname 'Veteran', leader 0.
+-- The leader flag of a guild-less character is NULL and not 0: the whole guild half of the SELECT
+-- comes from LEFT JOINs, so the comparison runs against a NULL leaderguid. Written as
+-- CAST(COALESCE(...,0) AS SIGNED), as in the query text of db/queries/characters/card.sql, the
+-- column is a plain integer: 0 for the guild-less card, and the values above unchanged.
 
 -- The same query by name: only the predicate differs, which is why the Go code keeps one list of
 -- columns and two predicates.
@@ -89,7 +93,7 @@ PREPARE character_card_base_by_name FROM
           g.name                         AS guild_name,
           gm.rank                        AS guild_rank,
           gr.rname                       AS guild_rank_name,
-          (g.leaderguid = c.guid)        AS guild_is_leader
+          CAST(COALESCE(g.leaderguid = c.guid, 0) AS SIGNED) AS guild_is_leader
      FROM acore_characters.characters AS c
      INNER JOIN acore_auth.account AS a ON a.id = c.account
      LEFT JOIN acore_playerbots.playerbots_account_type AS pat ON pat.account_id = c.account

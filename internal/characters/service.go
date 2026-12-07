@@ -3,9 +3,13 @@ package characters
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"acore-api/internal/catalog"
 	"acore-api/internal/platform/httpx"
@@ -248,6 +252,14 @@ func namePtr(name string, ok bool) *string {
 	return &name
 }
 
+// intPtr, same idea for a code that is only sometimes reported.
+func intPtr(v int, ok bool) *int {
+	if !ok {
+		return nil
+	}
+	return &v
+}
+
 func toCard(row Row) Card {
 	card := Card{
 		ID:     row.ID,
@@ -269,4 +281,260 @@ func toCard(row Row) Card {
 		card.Guild = &GuildRef{ID: row.GuildID, Name: row.GuildName}
 	}
 	return card
+}
+
+// characterNamePattern is the shape of a character name, the game's own rule: one to
+// twelve Latin letters (the name of the fixtures and of the roster follows it). The
+// by-name route checks it before the query runs, so an unknown name is a miss that
+// answers 404 while a malformed one answers 400 without touching the database.
+var characterNamePattern = regexp.MustCompile(`^[A-Za-z]{1,12}$`)
+
+// ParsePathID reads the {id} path parameter. A non-numeric or non-positive id is a bad
+// request: unlike a list filter, where an impossible id is a legal empty selection,
+// a route to a character that cannot exist is a mistake in the request itself.
+func ParsePathID(raw string) (int32, error) {
+	n, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("идентификатор персонажа должен быть целым больше нуля: %q", raw)
+	}
+	return int32(n), nil
+}
+
+// ParsePathName reads the {name} path parameter of the by-name route. The case is kept
+// as typed: the query folds it on both sides, so Keles, KELES and keles are the same
+// character, and the response carries the name as the server spells it.
+func ParsePathName(raw string) (string, error) {
+	if !characterNamePattern.MatchString(raw) {
+		return "", fmt.Errorf("имя персонажа должно состоять из одной-двенадцати латинских букв: %q", raw)
+	}
+	return raw, nil
+}
+
+// GetByID and GetByName answer one character card, the seven queries of 07-card.sql run
+// one after another. ok=false is the case of no such character, which the handler turns
+// into 404; a database failure is a real error and answers 500.
+//
+// The card does not take a locale: every label it prints comes from the Go dictionaries
+// in internal/catalog, and those carry one variant because the reference texts have no
+// localized column (08-dictionaries.sql).
+func (s *Service) GetByID(ctx context.Context, id int32) (*Detail, bool, error) {
+	base, ok, err := s.repo.CardBaseByID(ctx, id)
+	if err != nil || !ok {
+		return nil, ok, err
+	}
+	return s.build(ctx, base)
+}
+
+func (s *Service) GetByName(ctx context.Context, name string) (*Detail, bool, error) {
+	base, ok, err := s.repo.CardBaseByName(ctx, name)
+	if err != nil || !ok {
+		return nil, ok, err
+	}
+	return s.build(ctx, base)
+}
+
+// build assembles the card from the base row and the five one-to-many blocks. The order
+// of the calls is the order of the queries in 07-card.sql; every block is asked by guid,
+// so the blocks cannot disagree with each other, and a block with no rows answers empty,
+// which the mapping below turns into an absent field.
+func (s *Service) build(ctx context.Context, base CardBase) (*Detail, bool, error) {
+	teams, err := s.repo.ArenaTeams(ctx, base.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	brackets, err := s.repo.ArenaBrackets(ctx, base.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	ach, err := s.repo.Achievements(ctx, base.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	skillRows, err := s.repo.Skills(ctx, base.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	talentRows, err := s.repo.TalentTrees(ctx, base.ID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	d := &Detail{
+		ID:    base.ID,
+		Name:  base.Name,
+		Level: int(base.Level),
+
+		Gender: int(base.Gender),
+		Race:   int(base.Race),
+		Class:  int(base.Class),
+
+		Skin:        int(base.Skin),
+		Face:        int(base.Face),
+		HairStyle:   int(base.HairStyle),
+		HairColor:   int(base.HairColor),
+		FacialStyle: int(base.FacialStyle),
+
+		CreationDate:      rfc3339(base.CreationEpoch),
+		Online:            base.Online,
+		TimePlayedSeconds: int64(base.TimePlayed),
+		LevelTimeSeconds:  int64(base.LevelTime),
+
+		MoneyCopper: int64(base.Money),
+		PvP: PvPCounters{
+			HonorPoints:      int64(base.TotalHonorPoints),
+			HonorPointsToday: int64(base.TodayHonorPoints),
+			Kills:            int64(base.TotalKills),
+			KillsToday:       int64(base.TodayKills),
+		},
+
+		IsBot: base.IsBot,
+	}
+	d.GenderName = namePtr(catalog.GenderName(base.Gender))
+	d.RaceName = namePtr(catalog.RaceName(base.Race))
+	d.ClassName = namePtr(catalog.ClassName(base.Class))
+	if faction, ok := catalog.FactionOf(base.Race); ok {
+		f := string(faction)
+		d.Faction = &f
+	}
+
+	// logout_time is a unix counter: zero is the server's "no recorded logout", which
+	// the contract writes as null (AGENTS.md). A character online right now has zero in
+	// this column - the server clears it on login - so lastSeenAt is null for them too.
+	if base.LogoutTime != 0 {
+		stamp := rfc3339(int64(base.LogoutTime))
+		d.LastSeenAt = &stamp
+	}
+
+	if base.GuildID != nil {
+		guild := &GuildCard{ID: *base.GuildID, IsLeader: base.GuildIsLeader}
+		if base.GuildName != nil {
+			guild.Name = *base.GuildName
+		}
+		if base.GuildRank != nil {
+			guild.Rank = int(*base.GuildRank)
+		}
+		if base.GuildRankName != nil {
+			name := *base.GuildRankName
+			guild.RankName = &name
+		}
+		d.Guild = guild
+	}
+
+	if ach.Count > 0 {
+		d.Achievements = &Achievements{Count: ach.Count, Points: ach.Points}
+	}
+
+	d.Arena = toArena(teams, brackets)
+	d.Skills = toSkills(skillRows)
+	d.Talents = toTalents(base.Class, talentRows)
+
+	if base.BotType != nil {
+		code := int(*base.BotType)
+		d.BotType = &code
+		d.BotTypeName = namePtr(catalog.BotTypeName(*base.BotType))
+	}
+	return d, true, nil
+}
+
+// rfc3339 formats a unix counter the way the contract says: RFC3339 in UTC. It is done
+// here rather than in SQL because the text form of a TIMESTAMP column follows the
+// server's session time zone, and the application pins none (07-card.sql, 8.1).
+func rfc3339(epoch int64) string {
+	return time.Unix(epoch, 0).UTC().Format(time.RFC3339)
+}
+
+// toArena groups the two arena blocks. The whole block is absent when the character has
+// neither a membership nor a rating; each half then answers on its own, because ratings
+// without teams exist (the team was disbanded, the stats row stayed) and new recruits
+// have a team not yet rated.
+func toArena(teams []ArenaTeamRow, brackets []ArenaBracketRow) *ArenaCard {
+	if len(teams) == 0 && len(brackets) == 0 {
+		return nil
+	}
+	arena := &ArenaCard{}
+	if len(teams) > 0 {
+		arena.Teams = make([]ArenaTeamCard, 0, len(teams))
+		for _, t := range teams {
+			team := ArenaTeamCard{
+				ID:        t.ID,
+				Name:      t.Name,
+				Type:      int(t.Type),
+				Rating:    t.Rating,
+				IsCaptain: t.IsCaptain,
+			}
+			bracket, ok := catalog.BracketForTeamType(t.Type)
+			team.Bracket = namePtr(string(bracket), ok)
+			arena.Teams = append(arena.Teams, team)
+		}
+	}
+	if len(brackets) > 0 {
+		arena.Brackets = make([]BracketRating, 0, len(brackets))
+		for _, b := range brackets {
+			rating := BracketRating{Slot: int(b.Slot), Mmr: b.Mmr, MaxMmr: b.MaxMmr}
+			bracket, ok := catalog.BracketForStatsSlot(b.Slot)
+			rating.Bracket = namePtr(string(bracket), ok)
+			arena.Brackets = append(arena.Brackets, rating)
+		}
+	}
+	return arena
+}
+
+// toSkills names every skill row through the dictionary and regroups the list: the
+// queries order the rows by skill id, the response presents them by category, ascending
+// by its code, and by skill id inside a category. SliceStable is what keeps the second
+// key - the rows arrive in skill order already. An id the reference does not know has no
+// category, so it sorts after the known ones and keeps its code.
+func toSkills(rows []SkillRow) []Skill {
+	type entry struct {
+		rank  int
+		skill Skill
+	}
+	entries := make([]entry, 0, len(rows))
+	for _, row := range rows {
+		s := Skill{Skill: int(row.Skill), Value: row.Value, Max: row.Max}
+		s.SkillName = namePtr(catalog.SkillName(row.Skill))
+		category, ok := catalog.SkillCategory(row.Skill)
+		if ok {
+			code := int(category)
+			s.Category = &code
+		}
+		s.CategoryName = namePtr(catalog.SkillCategoryName(category))
+		entries = append(entries, entry{rank: skillRank(category, ok), skill: s})
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].rank < entries[j].rank })
+	skills := make([]Skill, len(entries))
+	for i, e := range entries {
+		skills[i] = e.skill
+	}
+	return skills
+}
+
+// skillRank is the position of a skill's category in the response: by its code, with
+// the id that has no known category last.
+func skillRank(category uint8, ok bool) int {
+	if !ok {
+		return math.MaxUint8
+	}
+	return int(category)
+}
+
+// toTalents counts the learned spells and splits them by tree. A row with a nil tab is
+// the reference miss bucket: its spells are counted in total but named by no tree, which
+// is why total can be larger than the sum of the trees. The block itself is absent when
+// the character has no talent rows at all.
+func toTalents(class uint8, rows []TalentTreeRow) *Talents {
+	if len(rows) == 0 {
+		return nil
+	}
+	talents := &Talents{}
+	for _, row := range rows {
+		talents.Total += row.Spells
+		if row.Tab == nil {
+			continue
+		}
+		tree := TalentTree{Tab: int(*row.Tab), Spells: row.Spells}
+		tree.TreeName = namePtr(catalog.TalentTreeName(class, *row.Tab))
+		talents.Trees = append(talents.Trees, tree)
+	}
+	return talents
 }

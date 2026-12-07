@@ -3,6 +3,7 @@ package characters
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -53,10 +54,98 @@ type Repository interface {
 	// List returns one page ordered by field x order; both come from the allowlist
 	// the service validated, the generated query is chosen by an exact switch.
 	List(ctx context.Context, f Filters, field, order string, limit, offset int) ([]Row, error)
+
+	// The card blocks (stage 9): the base row plus one call per one-to-many block,
+	// exactly the seven measured queries of 07-card.sql. The base lookup answers ok=false
+	// for an unknown guid or name; the block queries answer empty slices for a character
+	// without rows, so the service only distinguishes "no character" from "no data".
+	CardBaseByID(ctx context.Context, id int32) (CardBase, bool, error)
+	CardBaseByName(ctx context.Context, name string) (CardBase, bool, error)
+	ArenaTeams(ctx context.Context, id int32) ([]ArenaTeamRow, error)
+	ArenaBrackets(ctx context.Context, id int32) ([]ArenaBracketRow, error)
+	Achievements(ctx context.Context, id int32) (AchievementsRow, error)
+	Skills(ctx context.Context, id int32) ([]SkillRow, error)
+	TalentTrees(ctx context.Context, id int32) ([]TalentTreeRow, error)
+}
+
+// CardBase is the base row of the card: everything one row of characters (joined with
+// account, playerbots_account_type and the three guild tables) says about a character,
+// before the dictionaries and the formatting turn it into a response. The pointer
+// fields are the LEFT JOIN misses: no bot type row, no guild. CreationEpoch is the
+// UNIX_TIMESTAMP of creation_date - the epoch, not the column, because the column's
+// text form follows the server session zone (07-card.sql, 8.1).
+type CardBase struct {
+	ID               int32
+	Name             string
+	Level            uint8
+	Gender           uint8
+	Race             uint8
+	Class            uint8
+	Skin             uint8
+	Face             uint8
+	HairStyle        uint8
+	HairColor        uint8
+	FacialStyle      uint8
+	CreationEpoch    int64
+	Online           bool
+	LogoutTime       uint32
+	TimePlayed       uint32
+	LevelTime        uint32
+	Money            uint32
+	TotalHonorPoints uint32
+	TodayHonorPoints uint32
+	TotalKills       uint32
+	TodayKills       uint16
+	IsBot            bool
+	BotType          *uint8
+	GuildID          *int32
+	GuildName        *string
+	GuildRank        *uint8
+	GuildRankName    *string
+	GuildIsLeader    bool
+}
+
+// ArenaTeamRow is one membership joined with its team.
+type ArenaTeamRow struct {
+	ID        int32
+	Name      string
+	Type      uint8
+	Rating    int
+	IsCaptain bool
+}
+
+// ArenaBracketRow is one character_arena_stats row.
+type ArenaBracketRow struct {
+	Slot   uint8
+	Mmr    int
+	MaxMmr int
+}
+
+// AchievementsRow is the count and the reference points of one character; the count
+// is zero exactly when the character has no achievement rows.
+type AchievementsRow struct {
+	Count  int64
+	Points int64
+}
+
+// SkillRow is one character_skills row; the labels are added by the service.
+type SkillRow struct {
+	Skill uint16
+	Value int
+	Max   int
+}
+
+// TalentTreeRow is one talent tree of the character. Tab is nil when the group is
+// the LEFT JOIN miss bucket: talent rows whose spell the reference does not know,
+// counted in the total but belonging to no tree.
+type TalentTreeRow struct {
+	Tab    *uint8
+	Spells int64
 }
 
 // sqlcRepository implements Repository with the queries generated from
-// db/queries/characters/characters.sql.
+// db/queries/characters/characters.sql (the list) and db/queries/characters/card.sql
+// (the card blocks).
 type sqlcRepository struct{ q *gendb.Queries }
 
 func NewSQLCRepository(q *gendb.Queries) Repository { return &sqlcRepository{q: q} }
@@ -366,6 +455,157 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 	default:
 		return nil, fmt.Errorf("репозиторий не поддерживает сортировку по %q", field)
 	}
+}
+
+// cardBase turns the generated row into the feature's base record. Both base queries
+// answer identical field sets in two distinct named structs, so the by-name row is
+// converted to the by-id type by name - the same conversion the list params use, and
+// the reason the mapping below is written once.
+func cardBase(row gendb.GetCharacterCardByIDRow) CardBase {
+	base := CardBase{
+		ID:               int32(row.ID),
+		Name:             row.Name,
+		Level:            row.Level,
+		Gender:           row.Gender,
+		Race:             row.Race,
+		Class:            row.Class,
+		Skin:             row.Skin,
+		Face:             row.Face,
+		HairStyle:        row.Hairstyle,
+		HairColor:        row.Haircolor,
+		FacialStyle:      row.Facialstyle,
+		CreationEpoch:    row.CreationTs,
+		Online:           row.Online != 0,
+		LogoutTime:       row.LogoutTime,
+		TimePlayed:       row.Totaltime,
+		LevelTime:        row.Leveltime,
+		Money:            row.Money,
+		TotalHonorPoints: row.Totalhonorpoints,
+		TodayHonorPoints: row.Todayhonorpoints,
+		TotalKills:       row.Totalkills,
+		TodayKills:       row.Todaykills,
+		IsBot:            boolFromExpr(row.IsBot),
+		GuildIsLeader:    row.GuildIsLeader != 0,
+	}
+	if row.BotType.Valid {
+		v := uint8(row.BotType.Int16)
+		base.BotType = &v
+	}
+	if row.GuildID.Valid {
+		v := row.GuildID.Int32
+		base.GuildID = &v
+	}
+	if row.GuildName.Valid {
+		v := row.GuildName.String
+		base.GuildName = &v
+	}
+	if row.GuildRank.Valid {
+		v := uint8(row.GuildRank.Int16)
+		base.GuildRank = &v
+	}
+	if row.GuildRankName.Valid {
+		v := row.GuildRankName.String
+		base.GuildRankName = &v
+	}
+	return base
+}
+
+// CardBaseByID reads the base row by guid. ok=false means the character does not
+// exist: sql.ErrNoRows is a miss the service turns into 404, not an error.
+func (r *sqlcRepository) CardBaseByID(ctx context.Context, id int32) (CardBase, bool, error) {
+	row, err := r.q.GetCharacterCardByID(ctx, uint32(id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return CardBase{}, false, nil
+		}
+		return CardBase{}, false, err
+	}
+	return cardBase(row), true, nil
+}
+
+// CardBaseByName reads the base row by the whole name, case insensitively. The route
+// has already rejected anything that is not one to twelve Latin letters, so a miss is
+// an unknown character rather than a malformed request.
+func (r *sqlcRepository) CardBaseByName(ctx context.Context, name string) (CardBase, bool, error) {
+	row, err := r.q.GetCharacterCardByName(ctx, name)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return CardBase{}, false, nil
+		}
+		return CardBase{}, false, err
+	}
+	// The two row structs are identical, so one mapper serves both.
+	return cardBase(gendb.GetCharacterCardByIDRow(row)), true, nil
+}
+
+func (r *sqlcRepository) ArenaTeams(ctx context.Context, id int32) ([]ArenaTeamRow, error) {
+	rows, err := r.q.ListCharacterArenaTeams(ctx, uint32(id))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ArenaTeamRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, ArenaTeamRow{
+			ID:        int32(row.ID),
+			Name:      row.Name,
+			Type:      row.Type,
+			Rating:    int(row.Rating),
+			IsCaptain: row.IsCaptain != 0,
+		})
+	}
+	return out, nil
+}
+
+func (r *sqlcRepository) ArenaBrackets(ctx context.Context, id int32) ([]ArenaBracketRow, error) {
+	rows, err := r.q.ListCharacterArenaBrackets(ctx, uint32(id))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ArenaBracketRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, ArenaBracketRow{Slot: row.Slot, Mmr: int(row.Mmr), MaxMmr: int(row.Maxmmr)})
+	}
+	return out, nil
+}
+
+func (r *sqlcRepository) Achievements(ctx context.Context, id int32) (AchievementsRow, error) {
+	row, err := r.q.GetCharacterAchievements(ctx, uint32(id))
+	if err != nil {
+		return AchievementsRow{}, err
+	}
+	return AchievementsRow{Count: row.Total, Points: row.Points}, nil
+}
+
+func (r *sqlcRepository) Skills(ctx context.Context, id int32) ([]SkillRow, error) {
+	rows, err := r.q.ListCharacterSkills(ctx, uint32(id))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SkillRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, SkillRow{Skill: row.Skill, Value: int(row.Value), Max: int(row.Max)})
+	}
+	return out, nil
+}
+
+// TalentTrees reads the tree sizes. A NULL tab is the bucket of talent rows whose
+// spell the aowow reference does not know; it stays a row of its own so the service
+// can count it in the total without naming a tree.
+func (r *sqlcRepository) TalentTrees(ctx context.Context, id int32) ([]TalentTreeRow, error) {
+	rows, err := r.q.ListCharacterTalentTrees(ctx, uint32(id))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TalentTreeRow, 0, len(rows))
+	for _, row := range rows {
+		var tab *uint8
+		if row.Tab.Valid {
+			v := uint8(row.Tab.Int16)
+			tab = &v
+		}
+		out = append(out, TalentTreeRow{Tab: tab, Spells: row.Total})
+	}
+	return out, nil
 }
 
 // boolFromExpr reads the (a.username LIKE 'rndbot%') expression. sqlc types the

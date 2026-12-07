@@ -1750,3 +1750,331 @@ type AcoreCharactersWorldstate struct {
 	Value   uint32
 	Comment sql.NullString
 }
+
+type AcorePlayerbotsAiPlayerbotText struct {
+	ID int16
+	// name - used in strategies/code as filter
+	Name string
+	// text
+	Text string
+	// 0 - say, 1 - yell
+	SayType int8
+	// if > 0 then can be filtered as a response to chat
+	ReplyType int8
+	TextLoc1  string
+	TextLoc2  string
+	TextLoc3  string
+	TextLoc4  string
+	TextLoc5  string
+	TextLoc6  string
+	TextLoc7  string
+	TextLoc8  string
+}
+
+type AcorePlayerbotsAiPlayerbotTextsChance struct {
+	ID          int64
+	Name        string
+	Probability int64
+}
+
+type AcorePlayerbotsPlayerbotsAccountKey struct {
+	AccountID   int32
+	SecurityKey string
+	CreatedAt   sql.NullTime
+}
+
+type AcorePlayerbotsPlayerbotsAccountLink struct {
+	ID              int32
+	AccountID       int32
+	LinkedAccountID int32
+	CreatedAt       sql.NullTime
+}
+
+// Playerbot account type assignments
+type AcorePlayerbotsPlayerbotsAccountType struct {
+	AccountID uint32
+	// 0 = unassigned, 1 = RNDbot, 2 = AddClass
+	AccountType    uint8
+	AssignmentDate time.Time
+}
+
+type AcorePlayerbotsPlayerbotsBisGear struct {
+	Class              uint8
+	Tab                uint8
+	Slot               uint8
+	Faction            uint8
+	AutoGearScoreLimit uint16
+	ItemID             uint32
+	Phase              string
+	ClassName          string
+	SpecName           string
+	SlotName           string
+	FactionName        string
+	ItemName           string
+}
+
+type AcorePlayerbotsPlayerbotsCustomStrategy struct {
+	ID         int32
+	Name       string
+	Idx        sql.NullInt32
+	Owner      sql.NullInt32
+	ActionLine string
+}
+
+type AcorePlayerbotsPlayerbotsDbStore struct {
+	ID    int32
+	Guid  int32
+	Key   string
+	Value sql.NullString
+}
+
+// Playerbot dungeon suggestion abbrevations
+type AcorePlayerbotsPlayerbotsDungeonSuggestionAbbrevation struct {
+	ID             int8
+	DefinitionSlug string
+	Abbrevation    string
+}
+
+// Playerbot dungeon suggestion definitions
+type AcorePlayerbotsPlayerbotsDungeonSuggestionDefinition struct {
+	ID         int8
+	Slug       string
+	Name       string
+	Expansion  bool
+	Difficulty bool
+	MinLevel   sql.NullInt16
+	MaxLevel   sql.NullInt16
+	Comment    sql.NullString
+}
+
+// Playerbot dungeon suggestion strategies
+type AcorePlayerbotsPlayerbotsDungeonSuggestionStrategy struct {
+	ID             int8
+	DefinitionSlug string
+	Strategy       string
+	Difficulty     bool
+}
+
+type AcorePlayerbotsPlayerbotsEnchant struct {
+	Class   int8
+	Spec    int8
+	Spellid int32
+	Slotid  int8
+	// name of the enchant
+	Name string
+}
+
+// Playerbots equip Cache
+type AcorePlayerbotsPlayerbotsEquipCache struct {
+	ID      int32
+	Clazz   int8
+	Lvl     int32
+	Slot    int8
+	Quality int32
+	Item    int32
+}
+
+type AcorePlayerbotsPlayerbotsGuildTask struct {
+	ID      int32
+	Owner   int32
+	Guildid int32
+	Time    int32
+	Validin sql.NullInt32
+	Type    sql.NullString
+	Value   sql.NullInt32
+	Data    sql.NullString
+}
+
+// PlayerbotAI item info Cache
+type AcorePlayerbotsPlayerbotsItemInfoCache struct {
+	ID             int32
+	Quality        sql.NullInt32
+	Slot           sql.NullInt32
+	Source         sql.NullInt64
+	Sourceid       sql.NullInt64
+	Team           sql.NullInt64
+	Faction        sql.NullInt64
+	Factionreprank sql.NullInt64
+	Minlevel       sql.NullInt64
+	Scale1         sql.NullInt64
+	Scale2         sql.NullInt64
+	Scale3         sql.NullInt64
+	Scale4         sql.NullInt64
+	Scale5         sql.NullInt64
+	Scale6         sql.NullInt64
+	Scale7         sql.NullInt64
+	Scale8         sql.NullInt64
+	Scale9         sql.NullInt64
+	Scale10        sql.NullInt64
+	Scale11        sql.NullInt64
+	Scale12        sql.NullInt64
+	Scale13        sql.NullInt64
+	Scale14        sql.NullInt64
+	Scale15        sql.NullInt64
+	Scale16        sql.NullInt64
+	Scale17        sql.NullInt64
+	Scale18        sql.NullInt64
+	Scale19        sql.NullInt64
+	Scale20        sql.NullInt64
+	Scale21        sql.NullInt64
+	Scale22        sql.NullInt64
+	Scale23        sql.NullInt64
+	Scale24        sql.NullInt64
+	Scale25        sql.NullInt64
+	Scale26        sql.NullInt64
+	Scale27        sql.NullInt64
+	Scale28        sql.NullInt64
+	Scale29        sql.NullInt64
+	Scale30        sql.NullInt64
+	Scale31        sql.NullInt64
+	Scale32        sql.NullInt64
+}
+
+type AcorePlayerbotsPlayerbotsPreferredMount struct {
+	ID   int32
+	Guid int32
+	// 0: Ground, 1: Flying
+	Type    int8
+	Spellid int32
+}
+
+type AcorePlayerbotsPlayerbotsRandomBot struct {
+	ID      int32
+	Owner   int32
+	Bot     int32
+	Time    int32
+	Validin sql.NullInt32
+	Event   sql.NullString
+	Value   sql.NullInt32
+	Data    sql.NullString
+}
+
+// Playerbots Rarity Cache
+type AcorePlayerbotsPlayerbotsRarityCache struct {
+	ID     int32
+	Item   int32
+	Rarity float64
+}
+
+// Playerbots Random Item Cache
+type AcorePlayerbotsPlayerbotsRnditemCache struct {
+	ID   int32
+	Lvl  int32
+	Type int32
+	Item int32
+}
+
+// Playerbots Tele Cache
+type AcorePlayerbotsPlayerbotsTeleCache struct {
+	ID    int32
+	Level int8
+	MapID int32
+	X     float64
+	Y     float64
+	Z     float64
+}
+
+// PlayerbotAI Travel Node
+type AcorePlayerbotsPlayerbotsTravelnode struct {
+	ID     int32
+	Name   string
+	MapID  int32
+	X      float64
+	Y      float64
+	Z      float64
+	Linked sql.NullInt16
+}
+
+// PlayerbotAI Travel Node link
+type AcorePlayerbotsPlayerbotsTravelnodeLink struct {
+	NodeID       int32
+	ToNodeID     int32
+	Type         int8
+	Object       int32
+	Distance     float64
+	SwimDistance float64
+	ExtraCost    float64
+	Calculated   bool
+	MaxCreature0 int8
+	MaxCreature1 int8
+	MaxCreature2 int8
+}
+
+// PlayerbotAI Travel Node path
+type AcorePlayerbotsPlayerbotsTravelnodePath struct {
+	NodeID   int32
+	ToNodeID int32
+	Nr       int32
+	MapID    int32
+	X        float64
+	Y        float64
+	Z        float64
+}
+
+type AcorePlayerbotsPlayerbotsWeightscale struct {
+	ID    int32
+	Name  string
+	Class uint8
+}
+
+type AcorePlayerbotsPlayerbotsWeightscaleDatum struct {
+	ID    int32
+	Field string
+	Val   uint16
+}
+
+// Last applied sql update to DB
+type AcorePlayerbotsVersionDbPlayerbot struct {
+	SqlRev      string
+	RequiredRev sql.NullString
+	Date        sql.NullString
+}
+
+type AowowAowowAchievement struct {
+	ID               uint16
+	Faction          uint8
+	Map              int16
+	Chainid          uint8
+	Chainpos         uint8
+	Category         uint16
+	Parentcat        int16
+	Points           uint8
+	Orderingroup     uint8
+	Iconid           uint16
+	Iconidbak        uint32
+	Flags            uint16
+	Reqcriteriacount uint8
+	Refachievement   uint16
+	Itemextra        sql.NullInt32
+	// see defines.php for flags
+	Cuflags         uint32
+	NameLoc0        sql.NullString
+	NameLoc2        sql.NullString
+	NameLoc3        sql.NullString
+	NameLoc4        sql.NullString
+	NameLoc6        sql.NullString
+	NameLoc8        sql.NullString
+	DescriptionLoc0 sql.NullString
+	DescriptionLoc2 sql.NullString
+	DescriptionLoc3 sql.NullString
+	DescriptionLoc4 sql.NullString
+	DescriptionLoc6 sql.NullString
+	DescriptionLoc8 sql.NullString
+	RewardLoc0      sql.NullString
+	RewardLoc2      sql.NullString
+	RewardLoc3      sql.NullString
+	RewardLoc4      sql.NullString
+	RewardLoc6      sql.NullString
+	RewardLoc8      sql.NullString
+}
+
+type AowowAowowTalent struct {
+	ID          uint16
+	Class       uint8
+	Pettypemask uint8
+	Tab         uint8
+	Row         uint8
+	Col         uint8
+	Spell       uint32
+	Rank        uint8
+}
