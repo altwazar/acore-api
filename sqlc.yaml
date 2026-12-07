@@ -13,11 +13,17 @@
 # (with its own out package so the entries do not overwrite each other).
 version: "2"
 sql:
+  # The character feature reads the card too (stage 9), and the card touches two more
+  # schemas: playerbots_account_type for the bot type, and the aowow reference for
+  # achievement points and talent tabs. Dictionary texts are NOT read here - they live
+  # in internal/catalog (discovery/endpoint/api/v1/characters/08-dictionaries.sql).
   - engine: "mysql"
     queries: "db/queries/characters"
     schema:
       - "db/sqlc/acore_auth.sql"
       - "db/sqlc/acore_characters.sql"
+      - "db/sqlc/acore_playerbots.sql"
+      - "db/sqlc/aowow.sql"
     gen:
       go:
         package: "gendb"
