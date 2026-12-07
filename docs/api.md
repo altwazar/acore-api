@@ -12,14 +12,16 @@
   на неверный метод — в том же формате.
 - Пагинация: `?page=` с 1, `?perPage=` от 1 до 100 (по умолчанию 50). Потолок — ошибка,
   а не молчаливое ограничение. Всего строк выборки — `meta.total`.
-- Ключи JSON и параметры — lowerCamelCase. Даты — RFC3339 UTC (в списке персонажей дат нет).
+- Ключи JSON и параметры — lowerCamelCase. Даты — RFC3339 UTC (в списке персонажей дат нет,
+  карточка отдаёт `creationDate` и `lastSeenAt`).
 - Локаль: `?locale=`, allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`,
   молчание параметра — `API_DEFAULT_LOCALE`. Ответ echoes в `meta.locale`. Для `enUS`
-  читаются базовые колонки `acore_*`, для остальных — таблицы `*_locale` (в списке
-  персонажей локализуемых полей пока нет).
+  читаются базовые колонки `acore_*`, для остальных — таблицы `*_locale` (в списке персонажей
+  и в карточке локализуемых полей пока нет: имена рас, классов, навыков и веток талантов —
+  словари Go, у них одна варианта).
 - Полей, которых нет в базе, в ответе нет вовсе: дата сдачи квестов, история боёв арены,
-  банк гильдии, трансмог, рейдовые логи. Это же правило к `guild` у персонажа без
-  гильдии — поле отсутствует, а не `null`.
+  банк гильдии, трансмог, рейдовые логи. Это же правило к блокам карточки — `guild` у персонажа
+  без гильдии отсутствует, а не `null`.
 - Неизвестные query-параметры игнорируются; известные, но недопустимые — 400.
 
 ## Служебные маршруты
@@ -117,18 +119,18 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%25'
       "id": 2507,
       "name": "Keles",
       "level": 31,
-      "gender": 1,
-      "genderName": "Female",
-      "race": 4,
-      "raceName": "NightElf",
-      "faction": "Alliance",
-      "class": 11,
-      "className": "Druid",
+      "gender": 0,
+      "genderName": "Male",
+      "race": 10,
+      "raceName": "BloodElf",
+      "faction": "Horde",
+      "class": 2,
+      "className": "Paladin",
       "isBot": false,
       "guild": { "id": 21, "name": "Restless Fools" }
     }
   ],
-  "meta": { "page": 1, "perPage": 50, "total": 51, "locale": "enUS", "sort": "id", "order": "asc" }
+  "meta": { "page": 1, "perPage": 50, "total": 58, "locale": "enUS", "sort": "id", "order": "asc" }
 }
 ```
 
@@ -163,6 +165,169 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%20'
   "instance": "/api/v1/characters"
 }
 ```
+
+## `GET /api/v1/characters/{id}` и `GET /api/v1/characters/by-name/{name}`
+
+Карточка персонажа: то, что уже есть в списке, плюс внешность, время, экономика, счётчики
+PvP, сводка ачивок, гильдия с рангом, команды и рейтинги арены, навыки и разбивка талантов
+по веткам. Ответ — объект без `meta`: у единственной строки нет ни страницы, ни сортировки.
+
+Семь отдельных запросов вместо одного joined-запроса — план и разбор в
+`discovery/endpoint/api/v1/characters/07-card.sql`: у блоков своя кардинальность
+(один-ко-многим), joined-запрос размножил бы строки базы и заставил бы считать `COUNT(DISTINCT)`
+на группе, которая не обязана быть непустой. Имена и ярлыки (`raceName`, `categoryName`,
+`bracket`, `treeName`, `rankName`, `botTypeName`) даёт код из `internal/catalog`, из справочника
+`aowow` читаются только числа — вес ачивок и номер ветки talents. Словарь `aowow` — единственный
+пригодный каталог ачивок на этом сервере: `acore_world.achievement_criteria_*` пусты, а
+`aowow_achievement` в неё не перенесены (`08-dictionaries.sql`, 4).
+
+Блок отсутствует целиком, если данных нет: `guild` у персонажа без гильдии, `achievements`
+без строк `character_achievement`, `arena` когда нет ни команд, ни рейтингов, `talents` когда
+таланты не изучены, `botType` когда у аккаунта нет строки `playerbots_account_type` (у обычных
+игроков её нет). Единственное `null`-поле — `lastSeenAt`: `logout_time = 0` означает «нет записи
+о выходе». `skills` есть всегда: и у персонажа 1-го уровня есть строчки оружия и языков.
+Незнакомый код остаётся в ответе кодом без имени — `CharacterCard` так же.
+
+Поиск по имени — совпадение целиком (`LOWER(c.name) = LOWER(?);`), а не подстрока: `Keles`,
+`kElEs` и `KELES` находят одного и того же персонажа, а `?name=` в списке — это поиск, там
+подстрока нужна. Сегмент пути проверяется как игровое правило имени: одна-двенадцать латинских
+букв (`varchar(12)`, буквальных имён сервер не хранит) — иначе 400; неизвестное имя из допустимых
+букв — 404. `?locale=` на карточку не влияет (словари имеют одну варианту текста), параметр
+принимается и игнорируется, как и у списка.
+
+### Примеры
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/characters/2507'
+curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Keles'
+curl 'http://127.0.0.1:8080/api/v1/characters/by-name/keles'
+# 506 Amaneia: бот, без гильдии, талантов и арены
+curl 'http://127.0.0.1:8080/api/v1/characters/506'
+# 346 Zanlatha: три команды, он капитан двух из них
+curl 'http://127.0.0.1:8080/api/v1/characters/346'
+# 112 Idonleron: личный рейтинг 3v3 и 5v5 при команде только 5v5
+curl 'http://127.0.0.1:8080/api/v1/characters/112'
+# 9 Merinna: рейтинг есть, команды нет (состав распущен)
+curl 'http://127.0.0.1:8080/api/v1/characters/9'
+```
+
+Ответ для 2507 (сокращённо: из 34 строк `skills` показаны две — первая блока и первая
+строка следующей категории; блок отсортирован по категории справочника, внутри категории
+по id навыка):
+
+```json
+{
+  "data": {
+    "id": 2507,
+    "name": "Keles",
+    "level": 31,
+    "gender": 0,
+    "genderName": "Male",
+    "race": 10,
+    "raceName": "BloodElf",
+    "faction": "Horde",
+    "class": 2,
+    "className": "Paladin",
+    "skin": 7,
+    "face": 2,
+    "hairStyle": 2,
+    "hairColor": 7,
+    "facialStyle": 1,
+    "creationDate": "2026-03-26T14:28:44Z",
+    "online": false,
+    "lastSeenAt": "2026-05-01T14:24:08Z",
+    "timePlayedSeconds": 187414,
+    "levelTimeSeconds": 5521,
+    "moneyCopper": 134289,
+    "pvp": { "honorPoints": 815, "honorPointsToday": 393, "kills": 46, "killsToday": 17 },
+    "achievements": { "count": 30, "points": 300 },
+    "guild": { "id": 21, "name": "Restless Fools", "rank": 0, "rankName": "Guild Master", "isLeader": true },
+    "skills": [
+      { "skill": 43, "skillName": "Swords", "category": 6, "categoryName": "Weapons", "value": 150, "max": 155 },
+      { "skill": 184, "skillName": "Retribution", "category": 7, "categoryName": "Class", "value": 155, "max": 155 }
+    ],
+    "talents": {
+      "total": 9,
+      "trees": [
+        { "tab": 1, "treeName": "Protection", "spells": 1 },
+        { "tab": 2, "treeName": "Retribution", "spells": 8 }
+      ]
+    },
+    "isBot": false
+  }
+}
+```
+
+Длительности — секунды как их хранит сервер (`totaltime`, `leveltime`), деньги — медь,
+`creationDate` — RFC3339 UTC (`creation_date` читается как `UNIX_TIMESTAMP`: TIMESTAMP-колонка
+зависит от часовой сессии, а DSN сервиса её не задаёт). `arena` в этом примере нет; у 346
+Zanlatha она выглядит так — `bracket` это ключ словаря для кода `type`, а не арифметика
+(`type` 2/3/5 ↔ слот 0/1/2):
+
+```json
+{
+  "arena": {
+    "teams": [
+      { "id": 35, "name": "Azeroth Athletes", "type": 2, "bracket": "2v2", "rating": 1614, "isCaptain": true },
+      { "id": 11, "name": "Twix", "type": 3, "bracket": "3v3", "rating": 1276, "isCaptain": false },
+      { "id": 49, "name": "Victorious", "type": 5, "bracket": "5v5", "rating": 1976, "isCaptain": true }
+    ],
+    "brackets": [
+      { "slot": 0, "bracket": "2v2", "mmr": 1614, "maxMmr": 1614 },
+      { "slot": 1, "bracket": "3v3", "mmr": 1276, "maxMmr": 1500 },
+      { "slot": 2, "bracket": "5v5", "mmr": 1976, "maxMmr": 1976 }
+    ]
+  }
+}
+```
+
+Личный рейтинг `mmr` и рейтинг команды `rating` — разные колонки, которые у этих составов
+просто совпали числами: правилом это не является, и обе половины блока живут независимо.
+
+У 112 Idonleron команда только 5v5, а личные рейтинги — в двух бригадах: половина `brackets`
+не зависит от половины `teams`, в базе есть и то, и другое по отдельности.
+```json
+{
+  "arena": {
+    "teams": [
+      { "id": 140, "name": "A Team", "type": 5, "bracket": "5v5", "rating": 1218, "isCaptain": false }
+    ],
+    "brackets": [
+      { "slot": 1, "bracket": "3v3", "mmr": 1684, "maxMmr": 1684 },
+      { "slot": 2, "bracket": "5v5", "mmr": 1218, "maxMmr": 1500 }
+    ]
+  }
+}
+```
+
+У 9 Merinna команда распущена и от персонажа осталась только строка рейтинга — `teams`
+в блоке нет вовсе:
+
+```json
+{ "arena": { "brackets": [ { "slot": 0, "bracket": "2v2", "mmr": 1082, "maxMmr": 1500 } ] } }
+```
+
+Ошибки:
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Nosuchchar'   # 404, имя из допустимых букв
+curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Kevin2'       # 400: цифра вне правила имени
+curl 'http://127.0.0.1:8080/api/v1/characters/0'                    # 400: guid начинается с 1
+```
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "имя персонажа должно состоять из одной-двенадцати латинских букв: \"Kevin2\"",
+  "instance": "/api/v1/characters/by-name/Kevin2"
+}
+```
+
+Та же форма у `GET /api/v1/characters/0` — `идентификатор персонажа должен быть целым больше
+нуля: "0"`, и у неизвестного id: `Персонаж с идентификатором 999999 не найден`. Нерусское
+написание имени (`Келес`) — 400: буквальный `varchar(12)` латиницей, сервер таких имён не хранит.
 
 ## Справочники: `GET /api/v1/catalog/{races,classes,genders}`
 

@@ -51,6 +51,30 @@ show GET '/api/v1/characters?name=NoSuchNameAtAll'
 show GET '/api/v1/characters?guildName=%25'
 show GET '/api/v1/characters?guildName=NoSuchGuildAtAll'
 
+# Character card by guid and by whole name. Seven queries behind one answer, no meta:
+# a single row has no page and no sort (discovery/endpoint/api/v1/characters/07-card.sql).
+# The name is matched whole, LOWER(name)=LOWER(?), so the case of the answer does not matter.
+show GET '/api/v1/characters/2507'
+show GET '/api/v1/characters/by-name/Keles'
+show GET '/api/v1/characters/by-name/keles'
+# Blocks are absent when there is no data for them, never null: 506 has no guild, no
+# talents and no arena; 2501 is a fresh character whose only block is skills; 15 has
+# achievements but no talents; 9 lost its team and keeps the rating line.
+show GET '/api/v1/characters/506'
+show GET '/api/v1/characters/2501'
+show GET '/api/v1/characters/15'
+show GET '/api/v1/characters/9'
+# Both halves of the arena block exist on their own: 346 is captain of two of its three
+# teams, 112 has personal ratings in two brackets and a team in one of them.
+show GET '/api/v1/characters/346'
+show GET '/api/v1/characters/112'
+# A bot: 506 belongs to the account RNDBOT50, so isBot is true and botType 2 (AddClass) comes
+# from playerbots_account_type. The character 2501 named Auction belongs to AHBOT, which is not
+# a rndbot% account, so it is not a bot and has no botType either. ?locale= is accepted and
+# ignored: the card carries no localizable text, its labels come from the Go dictionaries.
+show GET '/api/v1/characters/506?locale=ruRU'
+show GET '/api/v1/characters/by-name/Amaneia'
+
 # Reference dictionaries: static lists sorted by code, meta only total+locale.
 show GET '/api/v1/catalog/races'
 show GET '/api/v1/catalog/classes'
@@ -76,5 +100,19 @@ show GET '/api/v1/characters?isBot=yes'
 show GET '/api/v1/characters?locale=xxYY'
 show GET '/api/v1/characters?name=%20'
 show GET '/api/v1/characters?guildName=%20'
+
+# Card errors: a guid that is not a positive integer and a name segment that breaks the
+# game rule of a name (one to twelve latin letters, varchar(12)) are 400; an unknown id or
+# an unknown name made of valid letters is 404. The 404 of an unknown route is the same
+# problem+json, so /api/v1/characters/2507/ tells them apart only by the detail text.
+show GET '/api/v1/characters/0'
+show GET '/api/v1/characters/1e3'
+show GET '/api/v1/characters/-1'
+show GET '/api/v1/characters/999999'
+show GET '/api/v1/characters/by-name/Kevin2'
+show GET '/api/v1/characters/by-name/O%27Shilleh'
+show GET '/api/v1/characters/by-name/AAAAAAAAAAAAA'
+show GET '/api/v1/characters/by-name/%D0%9A%D0%B5%D0%BB%D0%B5%D1%81'
+show GET '/api/v1/characters/by-name/Nosuchchar'
 
 printf '\n'

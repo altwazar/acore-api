@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: acore-api
-  version: 0.7.0
+  version: 0.8.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение, без авторизации.
@@ -18,9 +18,12 @@ info:
 
     Known data gaps (в БД WotLK-сервера этих данных нет):
     - дата и история сдачи квестов;
-    - история боёв команд арены (только текущий рейтинг);
+    - история боёв команд арены (только текущий рейтинг), рейтинги прошлых сезонов;
     - банк гильдии;
-    - трансмогрификация и рейдовые логи персонажа.
+    - трансмогрификация и рейдовые логи персонажа;
+    - питомцы охотника и известные заклинания персонажа;
+    - список изученных талантов по пунктам — карточка отдаёт только счётчики по веткам,
+      сами ветки и их порядок — отдельный этап.
 servers:
   - url: http://127.0.0.1:8080
     description: локальный запуск (make run), адрес берётся из API_HOST/API_PORT
@@ -191,6 +194,93 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/characters/{id}:
+    get:
+      tags: [characters]
+      summary: карточка персонажа по id
+      description: |
+        Семь отдельных запросов, а не один joined-запрос (discovery/endpoint/api/v1/
+        characters/07-card.sql): база у каждого блока своя, блоки один-ко-многим.
+        Карточка — объект без `meta`: у единственной строки нет ни страницы, ни сортировки.
+        Блока нет вовсе, если данных нет: `guild` у персонажа без гильдии, `achievements`
+        без строк в `character_achievement`, `arena` когда нет ни команд, ни рейтингов,
+        `talents` когда талантов не изучено, `botType` когда у аккаунта нет строки
+        `playerbots_account_type`. Исключение — `lastSeenAt`: `logout_time = 0` читается
+        как `null`. `skills` есть всегда: и у персонажа 1-го уровня есть строчки оружия
+        и языков.
+        Имена блоков (`raceName`, `skillName`, `categoryName`, `bracket`, `treeName`,
+        `botTypeName`) берутся из словарей Go (`internal/catalog`), не из текстов `aowow`:
+        из справочника `aowow` читаются только числа — `points` ачивок и `tab` талантов.
+        Неизвестный код остаётся в ответе кодом без имени.
+        `?locale=` на карточку не влияет: у словарей одна варианта текста, переводов этих
+        строк серверная база для карточки не содержит.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: characters.guid
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: карточка персонажа
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CharacterDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/characters/by-name/{name}:
+    get:
+      tags: [characters]
+      summary: карточка персонажа по полному имени
+      description: |
+        Тот же ответ, что и у `/api/v1/characters/{id}`: имя ищется совпадением целиком,
+        `LOWER(c.name) = LOWER(?)`, а не подстрокой — регистр набранного имени не важен,
+        `Keles`, `kElEs` и `KELES` находят одного и того же персонажа. Имена в базе
+        уникальны и без регистра (2507 имен — 2507 различных), поэтому запрос всегда
+        `:one`. Подстрочный поиск — у списка (`?name=`), здесь он дал бы лишних персонажей.
+        Сегмент пути проверяется как игровое правило имени: одна-двенадцать латинских
+        букв (`^[A-Za-z]{1,12}$`, `varchar(12)`). Цифра, дефис, кириллица или имя из
+        тринадцати букв — 400, неизвестное имя из букв — 404.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: полное имя персонажа, регистр не важен
+          schema:
+            type: string
+            pattern: '^[A-Za-z]{1,12}$'
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: карточка персонажа
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CharacterDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/catalog/races:
     get:
       tags: [catalog]
@@ -339,8 +429,11 @@ components:
       name: locale
       in: query
       description: |
-        локаль ответа; в списке персонажей ничего не локализуется, параметр входит в
-        контракт и возвращается в meta.locale. Умолчание — API_DEFAULT_LOCALE (enUS).
+        локаль ответа; в списке персонажей и в карточке ничего не локализуется — имена
+        рас, классов, бригад, навыков и веток талантов берутся из словарей Go, у них одна
+        варианта. Параметр входит в контракт и возвращается в meta.locale у списков;
+        у карточки (объект без meta) он не на что не влияет.
+        Умолчание — API_DEFAULT_LOCALE (enUS).
       schema:
         type: string
         enum: [enUS, deDE, esES, esMX, frFR, koKR, ruRU, zhCN, zhTW]
@@ -389,6 +482,320 @@ components:
               type: integer
             name:
               type: string
+      additionalProperties: false
+
+    CharacterDetail:
+      type: object
+      description: |
+        Карточка персонажа: сверка списка (`CharacterCard`) плюс внешность, время,
+        экономика, счётчики PvP, ачивки, арена, навыки и таланты. Длительности — секунды
+        как их хранит сервер, деньги — медь. Числа внешности (`skin`, `face`, `hairStyle`,
+        `hairColor`, `facialStyle`) — сырые коды отображения, имён в базе нет.
+      required:
+        - id
+        - name
+        - level
+        - gender
+        - genderName
+        - race
+        - raceName
+        - faction
+        - class
+        - className
+        - skin
+        - face
+        - hairStyle
+        - hairColor
+        - facialStyle
+        - creationDate
+        - online
+        - lastSeenAt
+        - timePlayedSeconds
+        - levelTimeSeconds
+        - moneyCopper
+        - pvp
+        - skills
+        - isBot
+      properties:
+        id:
+          type: integer
+          description: characters.guid
+        name:
+          type: string
+          description: characters.name, в написании сервера
+        level:
+          type: integer
+        gender:
+          type: integer
+          description: 0 male, 1 female
+        genderName:
+          type: string
+          enum: [Male, Female]
+        race:
+          type: integer
+        raceName:
+          type: string
+          description: ключ словаря (Human, BloodElf, ...); отсутствует, если код не знаком
+        faction:
+          type: string
+          enum: [Alliance, Horde]
+          description: выводится из расы, колонки фракции в базе нет
+        class:
+          type: integer
+        className:
+          type: string
+        skin:
+          type: integer
+        face:
+          type: integer
+        hairStyle:
+          type: integer
+        hairColor:
+          type: integer
+        facialStyle:
+          type: integer
+        creationDate:
+          type: string
+          format: date-time
+          description: |
+            characters.creation_date; читается как UNIX_TIMESTAMP и отдаётся RFC3339 в UTC —
+            TIMESTAMP-колонка зависит от часовой сессии, а DSN сервиса её не задаёт
+        online:
+          type: boolean
+          description: characters.online, на момент запроса
+        lastSeenAt:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            characters.logout_time (unix); 0 означает «нет записи о выходе» и отдаётся как
+            null — единственное поле карточки, которое пишется null, а не опускается
+        timePlayedSeconds:
+          type: integer
+          description: characters.totaltime
+        levelTimeSeconds:
+          type: integer
+          description: characters.leveltime, время на текущем уровне
+        moneyCopper:
+          type: integer
+          description: characters.money, медь
+        pvp:
+          $ref: "#/components/schemas/PvPCounters"
+        achievements:
+          allOf:
+            - $ref: "#/components/schemas/AchievementsSummary"
+          description: отсутствует, если у персонажа нет ни одной строки character_achievement
+        guild:
+          allOf:
+            - $ref: "#/components/schemas/GuildDetail"
+          description: отсутствует у персонажа без гильдии
+        arena:
+          allOf:
+            - $ref: "#/components/schemas/ArenaCard"
+          description: отсутствует, если нет ни команд, ни рейтингов
+        skills:
+          type: array
+          description: |
+            все строки character_skills, сгруппированы по категории справочника (по коду
+            категории), внутри категории — по id навыка; у словаря нет порядка «важнее»,
+            потому что его нет и в базе
+          items:
+            $ref: "#/components/schemas/CharacterSkill"
+        talents:
+          allOf:
+            - $ref: "#/components/schemas/TalentsSummary"
+          description: отсутствует, если таланты не изучены
+        isBot:
+          type: boolean
+          description: аккаунт `LIKE 'rndbot%'`; имя персонажа на роль бота не влияет
+        botType:
+          type: integer
+          description: |
+            playerbots_account_type.account_type; отсутствует, если у аккаунта нет такой
+            строки (обычные игроки — тоже)
+        botTypeName:
+          type: string
+          enum: [Unassigned, RNDbot, AddClass]
+      additionalProperties: false
+
+    PvPCounters:
+      type: object
+      description: |
+        счётчики characters; блок есть у каждого персонажа, нули — тоже счётчики.
+        Служебные колонки движка в той же таблице (arenaPoints, chosenTitle, knownTitles,
+        yesterdayHonorPoints, yesterdayKills) в ответ не читаются
+      required: [honorPoints, honorPointsToday, kills, killsToday]
+      properties:
+        honorPoints:
+          type: integer
+          description: totalHonorPoints
+        honorPointsToday:
+          type: integer
+          description: todayHonorPoints
+        kills:
+          type: integer
+          description: totalKills
+        killsToday:
+          type: integer
+          description: todayKills
+      additionalProperties: false
+
+    AchievementsSummary:
+      type: object
+      description: |
+        только сводка: число строк character_achievement и их вес. Очковый справочник —
+        aowow.aowow_achievement (в acore_world нет пригодного каталога ачивок); ачивку,
+        которой в справочнике нет, считают без очков
+      required: [count, points]
+      properties:
+        count:
+          type: integer
+        points:
+          type: integer
+      additionalProperties: false
+
+    GuildDetail:
+      type: object
+      description: блок гильдии карточки — тот же, что у списка, плюс ранг и его ярлык
+      required: [id, name, rank, isLeader]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        rank:
+          type: integer
+          description: guild_member.rank (rid)
+        rankName:
+          type: string
+          description: |
+            guild_rank.rname этого ранга; отсутствует только если участник ссылается на
+            несуществующую строку ранга
+        isLeader:
+          type: boolean
+          description: guild.leaderguid = characters.guid
+      additionalProperties: false
+
+    ArenaCard:
+      type: object
+      description: |
+        обе половины арены; каждая отсутствует сама по себе — рейтинг без команды (распущенная
+        команда) и команда без рейтинга (новый состав) в базе есть
+      properties:
+        teams:
+          type: array
+          description: участники arena_team_member, по типу команды и её id
+          items:
+            $ref: "#/components/schemas/ArenaTeamCard"
+        brackets:
+          type: array
+          description: строки character_arena_stats по слотам 0, 1, 2
+          items:
+            $ref: "#/components/schemas/BracketRating"
+      additionalProperties: false
+
+    ArenaTeamCard:
+      type: object
+      required: [id, name, type, rating, isCaptain]
+      properties:
+        id:
+          type: integer
+          description: arena_team.arenaTeamId
+        name:
+          type: string
+        type:
+          type: integer
+          description: код арены arena_team.type
+        bracket:
+          type: string
+          enum: ["2v2", "3v3", "5v5"]
+          description: ключ словаря для type; отсутствует при незнакомом коде
+        rating:
+          type: integer
+          description: рейтинг команды
+        isCaptain:
+          type: boolean
+          description: arena_team.captainGuid = персонаж
+      additionalProperties: false
+
+    BracketRating:
+      type: object
+      description: |
+        личный рейтинг персонажа в слоте character_arena_stats. Соответствие слота бригаде
+        — справочник, а не арифметика: type 2/3/5 ↔ slot 0/1/2 (08-dictionaries.sql, 1)
+      required: [slot, mmr, maxMmr]
+      properties:
+        slot:
+          type: integer
+          description: код character_arena_stats.slot
+        bracket:
+          type: string
+          enum: ["2v2", "3v3", "5v5"]
+          description: ключ словаря для slot; отсутствует при незнакомом коде
+        mmr:
+          type: integer
+          description: matchMakerRating
+        maxMmr:
+          type: integer
+          description: maxMMR за сезон
+      additionalProperties: false
+
+    CharacterSkill:
+      type: object
+      description: |
+        строка character_skills, имя и категория — из словаря aowow_skillline
+        (dbc_skillline расходится с ним по двум категориям, см. 08-dictionaries.sql, 3)
+      required: [skill, value, max]
+      properties:
+        skill:
+          type: integer
+          description: character_skills.skill
+        skillName:
+          type: string
+          description: имя строки справочника; отсутствует при неизвестном id
+        category:
+          type: integer
+          description: код категории справочника
+        categoryName:
+          type: string
+          enum: [Weapons, Class, Armor, Secondary, Languages, Professions, Generic]
+        value:
+          type: integer
+        max:
+          type: integer
+      additionalProperties: false
+
+    TalentsSummary:
+      type: object
+      description: |
+        разбивка по веткам, детальное содержание веток — следующий этап. total считает все
+        строки character_talent, включая те, которых нет в aowow_talents, поэтому он может
+        быть больше суммы деревьев
+      required: [total]
+      properties:
+        total:
+          type: integer
+          description: сколько различных талантов изучено
+        trees:
+          type: array
+          items:
+            $ref: "#/components/schemas/TalentTree"
+      additionalProperties: false
+
+    TalentTree:
+      type: object
+      required: [tab, spells]
+      properties:
+        tab:
+          type: integer
+          description: |
+            номер ветки внутри класса, от 0 (aowow_talents.tab); имя ветки даёт словарь
+            пары (class, tab)
+        treeName:
+          type: string
+          description: имя ветки (Arms, Protection, ...); отсутствует при незнакомой паре
+        spells:
+          type: integer
+          description: сколько различных заклинаний этой ветки знает персонаж
       additionalProperties: false
 
     ListMeta:
@@ -485,7 +892,13 @@ components:
 
   responses:
     BadRequest:
-      description: параметр вне диапазона или вне allowlist
+      description: параметр или сегмент пути вне allowlist (имя персонажа — не одна-двенадцать латинских букв)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: персонажа с таким id или именем нет
       content:
         application/problem+json:
           schema:
