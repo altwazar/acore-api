@@ -13,7 +13,7 @@
 -- takes from db/queries/characters/characters.sql, and EXECUTE supplies the parameter
 -- values, so the query runs exactly as the Go code will run it. The file works on both
 -- the research database and the test database; the counts in section 8 are the test
--- database fixtures (51 characters, 21 guilds, 48 memberships).
+-- database fixtures (58 characters, 21 guilds, 48 memberships).
 
 SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;
@@ -229,8 +229,8 @@ SHOW INDEX FROM acore_characters.guild;
 
 -- The LEFT JOINs survive the filter: the plan reads guild first, but the row set is the same as
 -- an INNER JOIN would give, because a character with no guild_member row has no g.name to match.
--- On the seed that is the difference between 51 characters and 48 members: a pattern that matches
--- every guild name still answers 48 rows, and the three guild-less characters are absent rather
+-- On the seed that is the difference between 58 characters and 48 members: a pattern that matches
+-- every guild name still answers 48 rows, and the ten guild-less characters are absent rather
 -- than NULL - ?guildName= never returns a guild-less character.
 SELECT COUNT(*) AS seed_characters FROM acore_characters.characters;
 SELECT COUNT(*) AS members_match_any_guild
@@ -241,7 +241,7 @@ SELECT COUNT(*) AS members_match_any_guild
  WHERE LOWER(g.name) LIKE LOWER('%');
 
 -- 8. The numbers the integration tests hold to, measured on the test database
--- (51 characters, 21 guilds, 48 memberships, 3 characters without a guild):
+-- (58 characters, 21 guilds, 48 memberships, 10 characters without a guild):
 --   guildName=dyn             4  - guilds 5 'Dynasty of Winterwood' (2) and 7 'Endless Dynasty' (2)
 --   guildName=DYN, guildName=Dyn  4  - the same selection in any case (the character search needs LOWER,
 --                             the guild column is case insensitive by itself)

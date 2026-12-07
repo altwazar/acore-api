@@ -12,7 +12,9 @@ SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;
 
 -- 1. Size of the fixtures. Expected on the test database:
---      accounts 35, characters 51, guilds 21, guild_rank 105, guild_member 48, character_talent 824
+--      accounts 40, characters 58, guilds 21, guild_rank 105, guild_member 48, character_talent 978
+--    (the arena, achievement, skill and reference tables added with the card are counted
+--    in 09-verify-card-fixtures.sql)
 SELECT 'account' AS fixture_table, COUNT(*) AS rows_loaded FROM acore_auth.account
 UNION ALL SELECT 'characters', COUNT(*) FROM acore_characters.characters
 UNION ALL SELECT 'guild', COUNT(*) FROM acore_characters.guild
@@ -55,8 +57,8 @@ SELECT 'characters with a membership in two guilds', COUNT(*)
   FROM (SELECT guid FROM acore_characters.guild_member GROUP BY guid HAVING COUNT(*) > 1) AS duplicated;
 
 -- 3. The endpoint fields the fixtures can prove, and the enum values the catalog has to cover.
---    Expected on the test database: 10 races, 10 classes, 2 genders, 22 levels between 1 and 80,
---    44 bots and 7 players, 3 characters without a guild.
+--    Expected on the test database: 10 races, 10 classes, 2 genders, 23 levels between 1 and 80,
+--    51 bots and 7 players, 10 characters without a guild.
 SELECT COUNT(DISTINCT c.race) AS races,
        COUNT(DISTINCT c.class) AS classes,
        COUNT(DISTINCT c.gender) AS genders,
@@ -115,8 +117,8 @@ PREPARE count_filtered FROM
       AND (? IS NULL OR g.name = ?)
       AND (? IS NULL OR (a.username LIKE ''rndbot%'') = ?)';
 
--- every character (51), only bots (44), only players (7), race 11 (10), class 6 (4),
--- female (28), guild 21 (7), guild "Legion of the Dark" (3), guild 21 and players (5)
+-- every character (58), only bots (51), only players (7), race 11 (10), class 6 (6),
+-- female (32), guild 21 (7), guild "Legion of the Dark" (3), guild 21 and players (5)
 SET @race = NULL, @class = NULL, @gender = NULL, @guildId = NULL, @guildName = NULL, @isBot = NULL;
 EXECUTE count_filtered USING @race, @race, @class, @class, @gender, @gender, @guildId, @guildId,
   @guildName, @guildName, @isBot, @isBot;

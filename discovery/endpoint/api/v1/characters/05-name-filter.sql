@@ -148,11 +148,11 @@ EXECUTE characters_filtered_count USING @race, @race, @class, @class, @gender, @
 EXPLAIN SELECT c.guid FROM acore_characters.characters AS c WHERE c.name LIKE 'adin%';
 EXPLAIN SELECT c.guid FROM acore_characters.characters AS c WHERE LOWER(c.name) LIKE LOWER('%adnin%');
 
--- 8. The numbers the integration tests hold to, measured on the test database (51
+-- 8. The numbers the integration tests hold to, measured on the test database (58
 -- characters from testdata/seed/):
---   name=a             31, of which 27 bots and 4 players (27 + 4 = 31, the search does
+--   name=a             37, of which 33 bots and 4 players (33 + 4 = 37, the search does
 --                      not fight the isBot filter)
---   name=A             31 - the same selection typed in upper case
+--   name=A             37 - the same selection typed in upper case
 --   name=ke             2 - Kealori (1588) and Keles (2507)
 --   name=adnin          1 - Adnin (guid 47); ADNIN and AdNiN find that same row
 --   name=del            1 - Delena
@@ -161,8 +161,8 @@ EXPLAIN SELECT c.guid FROM acore_characters.characters AS c WHERE LOWER(c.name) 
 --   a 13 character term 0
 --   name=e with race=4      4   (the search combined with an ordinary filter)
 --   name=a with guildId=21  5
---   name=a, sort=name, order=desc: Zanlatha, Yatarrin, Vahkon, Tatasia... - the byte
---     order of utf8mb4_bin, guid as the secondary key, total = 31 on every page
+--   name=a, sort=name, order=desc: Zarle, Zanlatha, Yatarrin, Vahkon... - the byte
+--     order of utf8mb4_bin, guid as the secondary key, total = 37 on every page
 SELECT '@a' AS term, COUNT(*) AS hits FROM acore_characters.characters WHERE LOWER(name) LIKE LOWER('%a%');
 SELECT '@A' AS term, COUNT(*) AS hits FROM acore_characters.characters WHERE LOWER(name) LIKE LOWER('%A%');
 SELECT '@ke' AS term, COUNT(*) AS hits FROM acore_characters.characters WHERE LOWER(name) LIKE LOWER('%ke%');
