@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: acore-api
-  version: 0.5.0
+  version: 0.6.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение, без авторизации.
@@ -30,6 +30,8 @@ tags:
     description: служебные маршруты процесса
   - name: characters
     description: персонажи
+  - name: catalog
+    description: справочники-словари (расы, классы, пол)
 
 paths:
   /healthz:
@@ -161,6 +163,93 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/catalog/races:
+    get:
+      tags: [catalog]
+      summary: справочник играбельных рас
+      description: |
+        Внутренний словарь `internal/catalog`, база не опрашивается — ответа 500 у
+        справочников нет. Список всегда полный (пагинации нет): 10 играбельных рас,
+        id 1..11 без 9 — гоблины и NPC-расы 12..21 в справочник не входят, но
+        фильтром `?race=` они валидны и дают пустой список персонажей. Порядок —
+        по возрастанию `code`. Имена — ключи словаря на английском: локализованных
+        таблиц рас в базе нет, `?locale=` только проверяется и возвращается в
+        `meta.locale`. Фракция выводится из расы, как в карточке персонажа.
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: полный список рас
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogRace"
+                  meta:
+                    $ref: "#/components/schemas/CatalogMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/catalog/classes:
+    get:
+      tags: [catalog]
+      summary: справочник играбельных классов
+      description: |
+        Те же правила, что у `/api/v1/catalog/races`: статичный полный список без
+        пагинации, отсортированный по `code`. 10 классов, id 1..11 без 10 — код 10
+        в WotLK не используется, но фильтром `?class=` валиден и даёт пустой список.
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: полный список классов
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogEntry"
+                  meta:
+                    $ref: "#/components/schemas/CatalogMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/catalog/genders:
+    get:
+      tags: [catalog]
+      summary: справочник значений пола
+      description: |
+        Два значения колонки `characters.gender` (0 `Male`, 1 `Female`) — те же
+        коды, что принимает фильтр `?gender=` списка персонажей.
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: полный список значений пола
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogEntry"
+                  meta:
+                    $ref: "#/components/schemas/CatalogMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
 components:
   parameters:
     Page:
@@ -254,6 +343,46 @@ components:
         order:
           type: string
           enum: [asc, desc]
+
+    CatalogRace:
+      type: object
+      required: [code, name, faction]
+      properties:
+        code:
+          type: integer
+          description: значение для фильтра `?race=` (код `characters.race`)
+        name:
+          type: string
+          description: ключ словаря (Human, NightElf, ...), на английском
+        faction:
+          type: string
+          enum: [Alliance, Horde]
+      additionalProperties: false
+
+    CatalogEntry:
+      type: object
+      description: запись простого справочника «код + имя» (классы, пол)
+      required: [code, name]
+      properties:
+        code:
+          type: integer
+          description: значение для фильтра (например `?class=`)
+        name:
+          type: string
+          description: ключ словаря, на английском
+      additionalProperties: false
+
+    CatalogMeta:
+      type: object
+      description: meta справочника; пагинации нет — список всегда полный
+      required: [total, locale]
+      properties:
+        total:
+          type: integer
+          description: число записей в справочнике
+        locale:
+          type: string
+          description: echo локали запроса, на имена записей не влияет
 
     Problem:
       type: object

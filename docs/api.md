@@ -115,3 +115,41 @@ curl 'http://127.0.0.1:8080/api/v1/characters?race=99'
   "instance": "/api/v1/characters"
 }
 ```
+
+## Справочники: `GET /api/v1/catalog/{races,classes,genders}`
+
+Словари рас, классов и пола (`internal/catalog`) для селектов панели фильтров:
+`value = code`, `label = name`. Данные статичные, база не опрашивается — 500 у
+справочников нет.
+
+| маршрут | записи | содержимое |
+| --- | --- | --- |
+| `GET /api/v1/catalog/races` | `{code, name, faction}` | 10 играбельных рас, id 1..11 без 9 |
+| `GET /api/v1/catalog/classes` | `{code, name}` | 10 классов, id 1..11 без 10 (в WotLK не используется) |
+| `GET /api/v1/catalog/genders` | `{code, name}` | 0 `Male`, 1 `Female` |
+
+- Порядок — по возрастанию `code`; список всегда полный, пагинации нет.
+- `meta` у справочников — `{total, locale}`: число записей и echo локали.
+- Единственный параметр — `locale` (allowlist, иначе 400). Имена записей — ключи
+  словаря на английском: локализованных таблиц рас/классов/пола в базе нет, локаль
+  на ответ не влияет.
+- NPC-расы (9, 12..21) и неиспользуемый класс 10 в справочники не входят, но
+  фильтрами списка персонажей остаются валидными значениями (пустой список).
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/catalog/races'
+curl 'http://127.0.0.1:8080/api/v1/catalog/classes?locale=ruRU'
+```
+
+Ответ `/api/v1/catalog/races` (сокращённо):
+
+```json
+{
+  "data": [
+    { "code": 1, "name": "Human", "faction": "Alliance" },
+    { "code": 4, "name": "NightElf", "faction": "Alliance" },
+    { "code": 11, "name": "Draenei", "faction": "Alliance" }
+  ],
+  "meta": { "total": 10, "locale": "enUS" }
+}
+```

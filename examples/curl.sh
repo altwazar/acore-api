@@ -32,6 +32,12 @@ show GET '/api/v1/characters?locale=ruRU&perPage=1'
 show GET '/api/v1/characters?race=9'
 show GET '/api/v1/characters?guildId=999'
 
+# Reference dictionaries: static lists sorted by code, meta only total+locale.
+show GET '/api/v1/catalog/races'
+show GET '/api/v1/catalog/classes'
+show GET '/api/v1/catalog/genders?locale=ruRU'
+show GET '/api/v1/catalog/races?locale=xxYY'
+
 # Error format: RFC 9457 in application/problem+json.
 show GET /nope
 show POST /healthz
