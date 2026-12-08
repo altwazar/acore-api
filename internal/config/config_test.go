@@ -12,15 +12,26 @@ import (
 // clearEnv resets the settings for the duration of a test: without it the real
 // environment interferes with checking the default values. The DB_* variables get a
 // valid baseline instead of being removed: the database is mandatory, so tests about the
-// HTTP settings need it to reach the point where they check the listener address.
+// HTTP settings need it to reach the point where they check the listener address. The same
+// holds for API_AUTH_SECRET: authorization is on by default, so a test that wants to look at
+// anything else needs a key that passes.
 func clearEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev, EnvDefaultLocale} {
+	for _, name := range []string{EnvHost, EnvPort, EnvLogFormat, EnvDev, EnvDefaultLocale, EnvTrustedProxies} {
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
+	for _, name := range []string{EnvAuthEnabled, EnvAuthIssuer, EnvAuthTokenTTL, EnvAuthRealmID, EnvAuthLoginRate} {
 		t.Setenv(name, "")
 		require.NoError(t, os.Unsetenv(name))
 	}
 	setDBEnv(t, "127.0.0.1", 3307, "tester", "s3cret")
+	t.Setenv(EnvAuthSecret, testSecret)
 }
+
+// testSecret is a stand-in signing key of the tests: long enough to pass validation, its
+// value means nothing.
+const testSecret = "0123456789abcdef0123456789abcdef-test-key"
 
 // setDBEnv installs a database configuration through the environment.
 func setDBEnv(t *testing.T, host string, port int, user, password string) {

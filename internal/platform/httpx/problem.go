@@ -3,6 +3,8 @@ package httpx
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -55,4 +57,53 @@ func AbortProblem(c *gin.Context, status int, title, detail string) {
 	c.Status(status)
 	c.Header("Content-Type", ProblemContentType+"; charset=utf-8")
 	c.Writer.Write(body)
+}
+
+// UnauthorizedChallenge is the WWW-Authenticate value of a 401 that says "this request carried
+// no usable token". The scheme is named without a realm: there is one issuer, and the
+// parameters tell the client what to do - a token is needed, and only this API can hand one out.
+const UnauthorizedChallenge = `Bearer error="invalid_request", error_description="нужен заголовок Authorization: Bearer <token>"`
+
+// InvalidTokenChallenge is the WWW-Authenticate value of a 401 that says "the token you sent is
+// not accepted" - expired, foreign, forged. The client's way out is the same (a new login), but
+// the parameter is what RFC 7235 defines for this case, and a client that caches a token acts
+// on it.
+const InvalidTokenChallenge = `Bearer error="invalid_token", error_description="токен не принят, получите новый"`
+
+// AbortUnauthorized answers 401 in problem+json and names the scheme in WWW-Authenticate, as
+// RFC 7235 asks a 401 to do. It is the answer of every route that needs a token, so the
+// challenge is written here rather than repeated per feature.
+func AbortUnauthorized(c *gin.Context, detail string) {
+	AbortUnauthorizedWithChallenge(c, UnauthorizedChallenge, detail)
+}
+
+// AbortInvalidToken is the same answer for a token that was sent and refused.
+func AbortInvalidToken(c *gin.Context, detail string) {
+	AbortUnauthorizedWithChallenge(c, InvalidTokenChallenge, detail)
+}
+
+// AbortUnauthorizedWithChallenge answers 401 with a challenge the caller supplies: the login
+// route refuses a username and password, and the challenge of a token route would describe the
+// wrong credential there.
+func AbortUnauthorizedWithChallenge(c *gin.Context, challenge, detail string) {
+	c.Header("WWW-Authenticate", challenge)
+	AbortProblem(c, http.StatusUnauthorized, "", detail)
+}
+
+// AbortTooManyRequests answers 429 with Retry-After in whole seconds. The header is what makes
+// the login throttle usable: the throttle counts a window, and a client that knows when the
+// window opens does not have to guess.
+//
+// The seconds are rounded up: 0.4 s truncated to 0 would tell the client to retry at once,
+// which is the one thing a 429 should not invite.
+func AbortTooManyRequests(c *gin.Context, retryAfter time.Duration, detail string) {
+	seconds := int(retryAfter.Seconds())
+	if retryAfter > time.Duration(seconds)*time.Second {
+		seconds++
+	}
+	if seconds < 1 {
+		seconds = 1
+	}
+	c.Header("Retry-After", strconv.Itoa(seconds))
+	AbortProblem(c, http.StatusTooManyRequests, "", detail)
 }

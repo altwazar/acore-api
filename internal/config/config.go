@@ -57,7 +57,14 @@ type Config struct {
 	LogFormat     LogFormat // log format
 	Dev           bool      // development mode: verbose gin logs and debug level
 	DefaultLocale string    // ?locale= fallback, validated against catalog.Locales
-	DB            DBConfig  // azerothcore MySQL server
+
+	// TrustedProxies are the addresses whose X-Forwarded-For may be believed; empty means
+	// that the connection address is the client address. It decides what the login throttle
+	// counts as one client.
+	TrustedProxies []string
+
+	Auth AuthConfig // the authorization layer (API_AUTH_*)
+	DB   DBConfig   // azerothcore MySQL server
 }
 
 // Addr is the address for http.Server in a form net.Listen understands.
@@ -84,6 +91,10 @@ func Resolve(envFile string, envFileSet bool, o Overrides) (*Config, error) {
 	}
 
 	cfg, problems := fromEnv()
+	proxies, proxyProblems := proxiesFromEnv()
+	problems = append(problems, proxyProblems...)
+	auth, authProblems := authFromEnv()
+	problems = append(problems, authProblems...)
 	db, dbProblems := dbFromEnv()
 	problems = append(problems, dbProblems...)
 	problems = append(problems, o.applyTo(cfg)...)
@@ -91,6 +102,8 @@ func Resolve(envFile string, envFileSet bool, o Overrides) (*Config, error) {
 	if len(problems) > 0 {
 		return nil, errors.New(strings.Join(problems, "\n  "))
 	}
+	cfg.TrustedProxies = proxies
+	cfg.Auth = auth
 	cfg.DB = db
 	return cfg, nil
 }

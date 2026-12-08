@@ -38,3 +38,13 @@ sql:
       go:
         package: "gendb"
         out: "db/gen/guilds"
+
+  # Login reads acore_auth only: the account, its security level and the ban tables.
+  - engine: "mysql"
+    queries: "db/queries/auth"
+    schema:
+      - "db/sqlc/acore_auth.sql"
+    gen:
+      go:
+        package: "gendb"
+        out: "db/gen/auth"

@@ -14,6 +14,12 @@ import (
 type Options struct {
 	Logger *slog.Logger
 	Dev    bool // verbose gin logs and debug level
+
+	// TrustedProxies are the addresses whose X-Forwarded-For header may be believed, as IP
+	// or CIDR (API_TRUSTED_PROXIES). Empty keeps the safe default: the address of the
+	// connection is the client address, and no client header can change what the login
+	// throttle and the access log call the client.
+	TrustedProxies []string
 }
 
 // NewRouter creates a gin engine without the standard logger: the access log and
@@ -39,9 +45,9 @@ func NewRouter(o Options) *gin.Engine {
 	engine.NoMethod(func(c *gin.Context) {
 		AbortProblem(c, http.StatusMethodNotAllowed, "", fmt.Sprintf("Метод %s для этого маршрута не поддерживается", c.Request.Method))
 	})
-	// There is nobody to trust X-Forwarded-For yet: the proxy list (API_TRUSTED_PROXIES)
-	// comes together with the per-IP limiter. For now the client header cannot affect ClientIP.
-	if err := engine.SetTrustedProxies(nil); err != nil {
+	// X-Forwarded-For is believed only for the addresses named by API_TRUSTED_PROXIES; an
+	// empty list is gin's "trust none", which is also what nil means here.
+	if err := engine.SetTrustedProxies(o.TrustedProxies); err != nil {
 		logger.Error("настраиваю доверенные прокси", slog.Any("ошибка", err))
 	}
 

@@ -14,8 +14,10 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	gendbauth "acore-api/db/gen/auth"
 	gendb "acore-api/db/gen/characters"
 	gendbguilds "acore-api/db/gen/guilds"
+	"acore-api/internal/auth"
 	"acore-api/internal/catalogapi"
 	"acore-api/internal/characters"
 	"acore-api/internal/config"
@@ -35,21 +37,30 @@ const description = `acore-api — REST API поверх баз WotLK-серве
 
 Данные читаются из схем acore_auth, acore_characters, acore_playerbots, acore_world
 и справочной базы aowow: персонажи, квесты, предметы, гильдии, команды арены,
-достижения. Авторизация ещё не включена — API открыт.
+достижения. Доступ к эндпоинтам — по Bearer-токену: POST /api/v1/auth/token выдаёт его по
+логину и паролю игрового аккаунта из acore_auth (пароль проверяется пересчётом SRP6-хеша,
+в базе паролей нет), остальное требует заголовок Authorization: Bearer <token>. Служебные
+маршруты, справочники и сам вход открыты.
 
-Текущее состояние (этап 6): настройки HTTP-сервера и доступа к базе, служебные GET /healthz
-и GET /readyz, проверка доступности базы и её пяти схем на старте, список персонажей
-GET /api/v1/characters с пагинацией, фильтрами (guildId, guildName, race, class, gender,
-isBot), сортировкой и локалью, справочники для фронта GET /api/v1/catalog/races,
-/catalog/classes и /catalog/genders — словари рас, классов и полов, и GET
-/api/v1/catalog/guilds — полный список гильдий {id, name} для автодополнения фронта.
+Текущее состояние (этап 10): настройки HTTP-сервера, доступа к базе и авторизации, служебные
+GET /healthz и GET /readyz, проверка доступности базы и её пяти схем на старте, вход
+POST /api/v1/auth/token и GET /api/v1/auth/me, список персонажей GET /api/v1/characters с
+пагинацией, фильтрами (guildId, guildName, race, class, gender, isBot), сортировкой и
+локалью, карточки персонажа GET /api/v1/characters/{id} и /api/v1/characters/by-name/{name}
+с гильдией, достижениями, ареной, навыками и талантами, справочники для фронта
+GET /api/v1/catalog/races, /catalog/classes и /catalog/genders — словари рас, классов и
+полов, и GET /api/v1/catalog/guilds — полный список гильдий {id, name} для автодополнения.
 
 Примеры:
-  cp .env.example .env                    # адрес слушания и доступ к базе
+  cp .env.example .env                    # адрес слушания, доступ к базе и ключ токенов
   make testdb                             # тест-БД MySQL 8.4 в podman на 127.0.0.1:3307
   make run                                # go run ./cmd/api с настройками из .env
   api --host 0.0.0.0 --port 8080          # вывод наружу, например из-под podman
   curl http://127.0.0.1:8080/readyz       # проверка, что сервис и база живы
+  curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
+       -H 'Content-Type: application/json' -d '{"username":"TESTUSER","password":"passuser"}'
+  TOKEN=$(...)                            # token из ответа предыдущего запроса
+  curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/auth/me
   curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
   curl 'http://127.0.0.1:8080/api/v1/catalog/races'          # справочник рас с фракциями
   curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'         # гильдии {id, name} для автодополнения
@@ -63,6 +74,13 @@ isBot), сортировкой и локалью, справочники для 
   API_LOG_FORMAT  формат логов: text или json (по умолчанию text)
   API_DEV         true — отладочные логи gin и debug-уровень (по умолчанию false)
   API_DEFAULT_LOCALE локаль по умолчанию для ?locale= (по умолчанию enUS)
+  API_TRUSTED_PROXIES адреса или сети, чьему X-Forwarded-For верим (по умолчанию пусто)
+  API_AUTH_ENABLED false — API открыт, авторизация не требуется (по умолчанию true)
+  API_AUTH_SECRET ключ подписи токенов, не короче 32 байт — только окружение или .env
+  API_AUTH_TOKEN_TTL время жизни токена (по умолчанию 1h, отозвать токен нельзя)
+  API_AUTH_ISSUER издатель в токене (по умолчанию acore-api)
+  API_AUTH_REALM_ID реал, чей уровень доступа учитываем, -1 = все реали (по умолчанию -1)
+  API_AUTH_LOGIN_RATE норма входа вида «лимит-период» (по умолчанию 10-M)
   DB_HOST         адрес MySQL-сервера azerothcore (обязательно)
   DB_PORT         порт MySQL (по умолчанию 3306)
   DB_USER         пользователь базы (обязательно)
@@ -113,6 +131,23 @@ func newApp(version string, stdout, stderr io.Writer) *cli.Command {
 	}
 }
 
+// publicRoutes are the routes that answer without a token: the two probes, the login route
+// that hands the token out, and everything under /api/v1/catalog — the reference dictionaries
+// of internal/catalog (catalogapi.PathRaces, PathClasses, PathGenders) and the guild directory
+// (guilds.Path). The catalog half is deliberate: the front needs races, classes and guild
+// names to build the character list's filters before anyone has logged in, and none of those
+// lists says anything about a particular player.
+//
+// The list is an allowlist: a route that is not named here is protected, so a new endpoint
+// cannot be published open by mistake.
+func publicRoutes() auth.PublicRoutes {
+	const catalogPrefix = "/api/v1/catalog/"
+	return auth.PublicRoutes{
+		Paths:    []string{httpx.HealthPath, httpx.ReadyPath, auth.TokenPath},
+		Prefixes: []string{catalogPrefix},
+	}
+}
+
 // serve reads the settings, builds the HTTP engine and accepts connections until the
 // process is asked to stop by SIGINT or SIGTERM.
 func serve(ctx context.Context, cmd *cli.Command) error {
@@ -156,9 +191,47 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 		slog.Duration("setup", time.Since(start)),
 	)
 
-	engine := httpx.NewRouter(httpx.Options{Logger: logger, Dev: cfg.Dev})
+	engine := httpx.NewRouter(httpx.Options{
+		Logger:         logger,
+		Dev:            cfg.Dev,
+		TrustedProxies: cfg.TrustedProxies,
+	})
+
+	// The token layer is built before the port opens: a process that cannot sign tokens
+	// should not start serving half of its contract. With authorization off the key is
+	// optional — without it the login route is not mounted at all and the API stays open.
+	tokens, err := auth.NewTokens(cfg.Auth.Secret, cfg.Auth.Issuer, cfg.Auth.TokenTTL)
+	if err != nil {
+		if cfg.Auth.Enabled {
+			return fmt.Errorf("%w\n  Ключ задаётся в .env: API_AUTH_SECRET, сгенерировать — openssl rand -base64 32", err)
+		}
+		logger.Warn("авторизация выключена и ключа подписи нет — вход не смонтирован, эндпоинты открыты")
+		tokens = nil
+	}
+
+	// The middleware goes on the engine before any route is mounted: gin fixes the handler
+	// chain of a route when the route is registered, so middleware added later would protect
+	// nothing.
+	if cfg.Auth.Enabled {
+		engine.Use(auth.RequireAuth(tokens, publicRoutes(), logger))
+	} else {
+		logger.Warn("авторизация выключена (API_AUTH_ENABLED=false) — все эндпоинты отвечают без токена")
+	}
+
 	httpx.RegisterHealth(engine)
 	httpx.RegisterReady(engine, database, logger)
+
+	if tokens != nil {
+		limiter, err := auth.NewLoginLimiter(cfg.Auth.LoginRate)
+		if err != nil {
+			return err
+		}
+		auth.NewHandler(
+			auth.NewService(auth.NewSQLCRepository(gendbauth.New(database.Pool())), tokens, cfg.Auth.RealmID, logger),
+			limiter,
+			logger,
+		).Register(engine)
+	}
 
 	characters.NewHandler(
 		characters.NewService(characters.NewSQLCRepository(gendb.New(database.Pool()))),
@@ -192,6 +265,9 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 		slog.String("version", cmd.Version),
 		slog.String("log", string(cfg.LogFormat)),
 		slog.Bool("dev", cfg.Dev),
+		slog.Bool("auth", cfg.Auth.Enabled),
+		slog.Duration("tokenTTL", cfg.Auth.TokenTTL),
+		slog.String("loginRate", cfg.Auth.LoginRate),
 	)
 	return httpx.Serve(ctx, ln, httpx.NewServer(cfg.Addr(), engine), logger)
 }
