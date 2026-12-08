@@ -187,6 +187,8 @@ SELECT l.categoryId, s.skill, s.value, s.max
 -- gives its name (08-dictionaries.sql, 2). The LEFT JOIN is deliberate: a spell the reference
 -- does not know joins the total but no tree. COUNT(DISTINCT t.spell) guards against a duplicate
 -- spell row in the reference; measured, the join never duplicates (29055 rows in, 29055 out).
+-- Superseded: the block now reports points per tree inside each talent build, and the query
+-- with its own measurements is 10-talent-points.sql. The numbers below stay as the stage 9 record.
 PREPARE character_talent_trees FROM
   'SELECT a.tab, COUNT(DISTINCT t.spell) AS total
      FROM acore_characters.character_talent AS t
@@ -209,7 +211,7 @@ SELECT COUNT(*) AS unresolved_spells
 -- 29055 and 29055, and 0 spells without a reference row.
 -- Every talent row has specMask = 1 and every character has one talent group
 -- (03-spec.sql), so the card counts all rows of the character. Splitting the two talent groups
--- is the future talents endpoint.
+-- is the future talents endpoint - it is what the current block does, see 10-talent-points.sql.
 SELECT MIN(specMask) AS min_spec_mask, MAX(specMask) AS max_spec_mask
   FROM acore_characters.character_talent;
 SELECT MIN(talentGroupsCount) AS min_groups, MAX(talentGroupsCount) AS max_groups,

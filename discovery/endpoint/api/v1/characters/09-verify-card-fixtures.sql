@@ -16,7 +16,8 @@ SET NAMES utf8mb4;
 -- 1. Size of the card fixtures. Expected on the test database:
 --      characters 58, character_achievement 1351, character_skills 1926,
 --      character_arena_stats 28, arena_team 15, arena_team_member 23,
---      playerbots_account_type 36, aowow_achievement 78, aowow_talents 501
+--      playerbots_account_type 36, aowow_achievement 78, aowow_talents 504
+--    (character_talent is 985 rows, 7 of them synthesized in 06-character-talent.sql)
 SELECT 'characters' AS fixture_table, COUNT(*) AS rows_loaded FROM acore_characters.characters
 UNION ALL SELECT 'character_achievement', COUNT(*) FROM acore_characters.character_achievement
 UNION ALL SELECT 'character_skills', COUNT(*) FROM acore_characters.character_skills
@@ -77,7 +78,7 @@ SELECT 'bot characters without a bot type', COUNT(*)
                      WHERE p.account_id = c.account);
 -- aowow_talents also answers the multi-rank question here: the reference keeps one row
 -- per (spell, rank) and a handful of spells have two rank rows. The talent join of the
--- card must not multiply the rows of the character. Expected: 978 joined rows for 978
+-- card must not multiply the rows of the character. Expected: 985 joined rows for 985
 -- rows of character_talent - the fixture spells all resolve to exactly one row.
 SELECT COUNT(*) AS talent_rows,
        (SELECT COUNT(*) FROM acore_characters.character_talent AS t
@@ -134,9 +135,11 @@ SELECT p.account_type, COUNT(*) AS characters
 -- 5. The card of the fixtures, character by character. These are the values the
 --    integration tests assert against.
 --    2507 Keles: leader of guild 21 (rank 0, "Guild Master", guild_is_leader 1), bot_type
---    NULL, 30 achievements / 300 points, 34 skills, 9 talents in tab 1 (1 spell) and tab 2
---    (8 spells), no arena at all, honor 815 (393 today), kills 46 (17 today), money
---    134289 copper, creation epoch 1774535324 = 2026-03-26T14:28:44Z.
+--    NULL, 30 achievements / 300 points, 34 skills, talents in three trees of two builds
+--    (build 1: Holy 7, Protection 5, Retribution 16 = 28 points; build 2: 10, 2, 1 = 13;
+--    the shape and its synthetic rows are 10-talent-points.sql, 9), no arena at all, honor
+--    815 (393 today), kills 46 (17 today), money 134289 copper, creation epoch
+--    1774535324 = 2026-03-26T14:28:44Z.
 PREPARE card_base FROM
   'SELECT c.guid AS id, c.name, c.level, c.race, c.class, UNIX_TIMESTAMP(c.creation_date) AS creation_ts,
           c.online, c.logout_time, c.money, c.totalHonorPoints, c.todayHonorPoints,
@@ -167,13 +170,23 @@ EXECUTE card_achievements USING @g_addclass;
 SET @g_low = 15;
 EXECUTE card_achievements USING @g_low;
 
-PREPARE card_talent_trees FROM
-  'SELECT a.tab, COUNT(DISTINCT t.spell) AS total
+PREPARE card_talent_points FROM
+  'SELECT a.tab,
+          CAST(COALESCE(SUM(CASE WHEN t.specMask & 1 THEN a.`rank` END), 0) AS SIGNED) AS spec1_points,
+          CAST(COALESCE(SUM(CASE WHEN t.specMask & 2 THEN a.`rank` END), 0) AS SIGNED) AS spec2_points
      FROM acore_characters.character_talent AS t
      LEFT JOIN aowow.aowow_talents AS a ON a.spell = t.spell
     WHERE t.guid = ?
     GROUP BY a.tab ORDER BY a.tab';
-EXECUTE card_talent_trees USING @g_leader;
+EXECUTE card_talent_points USING @g_leader;
+SET @g_one_build = 346, @g_no_talents = 506;
+EXECUTE card_talent_points USING @g_one_build;
+EXECUTE card_talent_points USING @g_no_talents;
+-- 2507 has both sums non-zero in all three trees: tab 0 - 7 and 10, tab 1 - 5 and 2,
+-- tab 2 - 16 and 1, which is the synthetic second build of section 9. 346 has the second
+-- sum zero everywhere (tab 1 - 53 and 0, tab 2 - 18 and 0), so his card reports one build,
+-- and the tree he spent nothing in is not in his rows at all. 506 answers no rows and the
+-- block is absent from his card.
 
 --    346 Zanlatha is the arena shape: teams 35 (2v2, captain), 11 (3v3, member) and
 --    49 (5v5, captain), ratings in all three brackets (1614/1614, 1276/1500, 1976/1976).

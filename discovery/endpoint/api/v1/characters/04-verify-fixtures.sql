@@ -12,7 +12,8 @@ SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;
 
 -- 1. Size of the fixtures. Expected on the test database:
---      accounts 40, characters 58, guilds 21, guild_rank 105, guild_member 48, character_talent 978
+--      accounts 40, characters 58, guilds 21, guild_rank 105, guild_member 48, character_talent 985
+--      (985 = 978 exported rows + the 7 synthesized in 06-character-talent.sql)
 --    (the arena, achievement, skill and reference tables added with the card are counted
 --    in 09-verify-card-fixtures.sql)
 SELECT 'account' AS fixture_table, COUNT(*) AS rows_loaded FROM acore_auth.account
