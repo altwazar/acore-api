@@ -277,8 +277,9 @@ export_table 05-guild-member.sql acore_characters guild_member \
   "guid IN ($CHAR_IN)" \
   "guildid, guid"
 
-# 06: talents are not part of the list itself; they make the specialization probe
-# (discovery/endpoint/api/v1/characters/spec-probe.sql) runnable against the test database.
+# 06: talents are not part of the list itself; they make the specialization probes
+# (discovery/endpoint/api/v1/characters/03-spec.sql and 11-active-spec.sql) runnable against
+# the test database.
 #
 # The roster stores one talent group only - every exported row has specMask = 1 - while the
 # card splits the rank sum over the TAB_1 = 1 and TAB_2 = 2 bits, so the dual spec shape has

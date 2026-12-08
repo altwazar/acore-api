@@ -93,7 +93,7 @@ type Detail struct {
 
 // PvPCounters are the arena/battlefield counters of characters. arenaPoints and the
 // yesterday columns are dead on this server and absent from the response
-// (discovery/gaps is mirrored in openapi.yaml "Known data gaps").
+// (openapi.yaml, the "Known data gaps" section).
 type PvPCounters struct {
 	HonorPoints      int64 `json:"honorPoints"`
 	HonorPointsToday int64 `json:"honorPointsToday"`

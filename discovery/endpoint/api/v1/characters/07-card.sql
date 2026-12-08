@@ -153,7 +153,7 @@ EXECUTE character_arena_brackets USING @g_one;
 -- 5. Achievements: a counter and the points. Points exist only in the aowow reference
 -- (acore_world.achievement_dbc has 4 rows), so achievements and talents are the only card blocks
 -- that read aowow, and both read numbers only - name_loc8 of aowow_achievement is empty, so no
--- text comes from there (discovery/README policy, 08-dictionaries.sql).
+-- text comes from there (the aowow policy of 08-dictionaries.sql).
 PREPARE character_achievements FROM
   'SELECT COUNT(*) AS total, COALESCE(SUM(a.points), 0) AS points
      FROM acore_characters.character_achievement AS ca
