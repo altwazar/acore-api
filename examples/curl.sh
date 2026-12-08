@@ -173,7 +173,30 @@ show GET '/api/v1/characters/112'
 show GET '/api/v1/characters/506?locale=ruRU'
 show GET '/api/v1/characters/by-name/Amaneia'
 
+# Equipment: the worn area of character_inventory (bag = 0, slot <= 19), one joined query,
+# no pagination - at most twenty slots, always the whole list ordered by slot, meta only
+# locale (discovery/endpoint/api/v1/equipment/01-sources.sql). Fields a row does not have
+# are absent, never null: durability only on items that can wear out, delay with damages
+# only on weapons, containerSlots only on bags, sockets/socketBonus/enchant/randomProperty/
+# set where they exist. 2507 Keles shows an enchantment (3733) and the suffix "of the Bear"
+# on two instances; 47 Adnin shows sockets with their bonus; 469 Elrothos wears set items.
+# ?locale= changes the item name only: 2507 slot 0 is "Humbert's Helm" in enUS and
+# "Шлем Гумберта" in ruRU. The rules of {id} and {name} and the 400/404 answers are the
+# card's ones.
+shownotoken GET '/api/v1/characters/2507/equipment'
+show GET '/api/v1/characters/2507/equipment'
+show GET '/api/v1/characters/by-name/Keles/equipment?locale=ruRU'
+show GET '/api/v1/characters/47/equipment'
+show GET '/api/v1/characters/469/equipment'
+show GET '/api/v1/characters/999999/equipment'
+show GET '/api/v1/characters/0/equipment'
+show GET '/api/v1/characters/by-name/Kevin2/equipment'
+show GET '/api/v1/characters/by-name/Nosuchchar/equipment'
+show GET '/api/v1/characters/2507/equipment?locale=xxYY'
+
 # Reference dictionaries: static lists sorted by code, meta only total+locale.
+show GET '/api/v1/catalog/equipment-slots'
+show GET '/api/v1/catalog/inventory-types'
 show GET '/api/v1/catalog/races'
 show GET '/api/v1/catalog/classes'
 show GET '/api/v1/catalog/genders?locale=ruRU'

@@ -10,17 +10,23 @@ REST API поверх баз WotLK-сервера на [AzerothCore](https://git
 - карточка персонажа `GET /api/v1/characters/{id}` и `GET /api/v1/characters/by-name/{name}` —
   дата создания и последний вход, деньги и PvP-счётчики, ачивки, гильдия, арена, скиллы,
   очки талантов по веткам и сборкам, бот-флаги;
+- экипировка `GET /api/v1/characters/{id}/equipment` и
+  `GET /api/v1/characters/by-name/{name}/equipment` — надетые предметы (область слотов 0..19):
+  имя с `?locale=`, иконка, прочность, брони/блок, урон и скорость оружия, характеристики,
+  сокеты с бонусом, наложенное зачарование, случайный суффикс, сет;
 - вход игровым аккаунтом `POST /api/v1/auth/token` (пароль проверяется пересчётом
   SRP6-верификатора) и карточка аккаунта владельца токена `GET /api/v1/auth/me`;
-- справочники для фронта `GET /api/v1/catalog/{races,classes,genders}` (словари) и
-  `GET /api/v1/catalog/guilds` (каталог гильдий из `acore_characters.guild`).
+- справочники для фронта `GET /api/v1/catalog/{races,classes,genders,equipment-slots,
+  inventory-types}` (словари) и `GET /api/v1/catalog/guilds` (каталог гильдий из
+  `acore_characters.guild`).
 
 Кроме служебных маршрутов, справочников и самого входа всё требует
 `Authorization: Bearer <token>`; токен выдаёт вход и живёт он короткое время
 (`API_AUTH_TOKEN_TTL`).
 
 Контракт — `openapi.yaml` и `docs/api.md`; источники данных полей, SQL-доказательства,
-планы запросов и фикстуры — `discovery/endpoint/api/v1/{characters,auth}/` и `testdata/seed/`.
+планы запросов и фикстуры — `discovery/endpoint/api/v1/{characters,auth,equipment}/` и
+`testdata/seed/`.
 
 ## Запуск
 
@@ -126,13 +132,15 @@ AzerothCore), адрес `127.0.0.1:3307`, том `acore-api-testdb-data-3307`. 
 данных; при повторных `make testdb` она не трогается, сиды переживают перезапуск.
 
 Фикстуры `testdata/seed/*.sql` — минимальная выборка из боевой базы, достаточная для полей и
-фильтров списка персонажей и для карточки (40 аккаунтов, 58 персонажей из них 51 бот,
+фильтров списка персонажей, карточки и экипировки (40 аккаунтов, 58 персонажей из них 51 бот,
 21 гильдия, 105 рангов, 48 членств, 985 талантов, из них 7 синтетических — вторая сборка у
 2507, из-за которой его строка `characters` выгружена с `talentGroupsCount = 2` и
-`activeTalentGroup = 1`). Получает их `make seed-gen` из `testdata/seed/manifest.tsv` (тот же
-исследовательский доступ, пароль из окружения); правила покрытия и отсутствие секретов —
-в `testdata/seed/README.md`, проверка —
-`discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`. Аккаунты для входа
+`activeTalentGroup = 1`; 919 надетых предметов всех 58 персонажей и их замыкание — 487 шаблонов
+со всеми восемью локалями имён, иконки, зачарования, суффиксы и сеты из `aowow`). Получает их
+`make seed-gen` из `testdata/seed/manifest.tsv` (тот же исследовательский доступ, пароль из
+окружения); правила покрытия и отсутствие секретов — в `testdata/seed/README.md`, проверка —
+`discovery/endpoint/api/v1/characters/04-verify-fixtures.sql` и
+`discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql`. Аккаунты для входа
 (`testdata/seed/15-account-auth.sql`) написаны руками: SRP6-пары вычислены для фикстур, и
 `make seed-gen` их не трогает.
 
@@ -181,25 +189,32 @@ internal/config/                 флаги + .env + переменные окр
                                  (http.go, db.go, auth.go), канонические имена схем
 internal/catalog/                enum-словари: расы и фракции, классы, пол, локали, gmlevel,
                                  expansion, типы ботов, арена-брекеты, скилл-лайны и ветки
-                                 талантов (последние два собраны из aowow-справочников)
-internal/catalogapi/             HTTP-слой словарей: /api/v1/catalog/{races,classes,genders}
+                                 талантов, слоты экипировки и типы инвентаря, качество и
+                                 подклассы предметов, характеристики, школы урона, цвета
+                                 сокетов (часть собрана из aowow-справочников)
+internal/catalogapi/             HTTP-слой словарей: /api/v1/catalog/{races,classes,genders,
+                                 equipment-slots,inventory-types}
 internal/platform/db/            пул MySQL, ping, проверка наличия пяти схем
 internal/platform/httpx/         движок gin, access-лог в slog, /healthz, /readyz,
                                  envelope {"data","meta"}, пагинация/сортировка/локаль,
                                  ошибки RFC 9457, остановка сервера
 internal/characters/             GET /api/v1/characters и карточка: handler -> service -> repository
+internal/equipment/              GET /api/v1/characters/{id}/equipment и by-name: тот же слой,
+                                 один joined-запрос, словарь слотов и подписей предмета
 internal/auth/                   srp6.go token.go repository.go service.go dto.go handler.go
                                  middleware.go limiter.go: вход, токены, публичные маршруты
 internal/guilds/                 GET /api/v1/catalog/guilds (читает guild, это не словарь)
 db/queries/characters/           SQL для sqlc: список (17 запросов: счётчик и страницы по сорту)
                                  и карточка (7)
+db/queries/equipment/            снаряжение: надетые предметы по guid и по имени (3)
 db/queries/auth/                 строки аккаунта, банов и grants для входа и /auth/me (4)
 db/queries/guilds/               список гильдий (1)
-db/gen/                          сгенерированный sqlc-код (characters, auth, guilds)
+db/gen/                          сгенерированный sqlc-код (characters, equipment, auth, guilds)
 db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
 db/sqlc/                         подмножество слепка для парсера sqlc (не в git)
 testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
-testdata/seed/                   фикстуры тест-БД (58 персонажей, 21 гильдия) + manifest.tsv
+testdata/seed/                   фикстуры тест-БД (58 персонажей, 21 гильдия, 919 надетых
+                                 предметов) + manifest.tsv
 scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
 scripts/seed.sh                  загрузка фикстур в тест-БД
 scripts/make-seed.sh             выгрузка фикстур из боевой БД (без секретов и хэшей)
@@ -213,7 +228,8 @@ sqlc.yaml                        конфигурация sqlc
 ```
 
 Словари (`internal/catalog`), первая фича (`internal/characters`), карточка персонажа,
-авторизация (`internal/auth`) и каталог гильдий (`internal/guilds`) подключены; конвенции API
+экипировка (`internal/equipment`), авторизация (`internal/auth`) и каталог гильдий
+(`internal/guilds`) подключены; конвенции API
 (envelope ответов, RFC 9457 для ошибок, пагинация, локали, allowlist публичных маршрутов)
 закреплены в `AGENTS.md`. Следующие фичи (квесты, арена как отдельный endpoint, individual
 progression) заводятся своим пакетом в `internal/` с теми же слоями.
@@ -238,8 +254,9 @@ make testdb && make test-integration
 фикстур, подписи и проверка токенов (чужой ключ, чужой издатель, подмена алгоритма, срок),
 норма попыток входа и `Retry-After`, allowlist публичных маршрутов (в том числе путь с `..`,
 который вылезает из публичного префикса), ответы 401/403/429 маршрута входа.
-Интеграционные тесты `internal/platform/db`, `internal/characters`, `internal/auth` и
-`internal/guilds` проверяют подключение к MySQL 8.4 с пятью схемами, список персонажей на
-сидах тест-БД (58 строк, фильтры, поиск по имени включая экранирование джокеров, пагинация,
-каждый вариант сортировки), карточку целиком, строки аккаунта и банов и каталог гильдий —
-без `TEST_DB_HOST` они пропускаются.
+Интеграционные тесты `internal/platform/db`, `internal/characters`, `internal/equipment`,
+`internal/auth` и `internal/guilds` проверяют подключение к MySQL 8.4 с пятью схемами, список
+персонажей на сидах тест-БД (58 строк, фильтры, поиск по имени включая экранирование
+джокеров, пагинация, каждый вариант сортировки), карточку целиком, экипировку на сидах
+(набор полей предмета, локализация имён, сокеты с бонусами, сеты, суффиксы и зачарования),
+строки аккаунта и банов и каталог гильдий — без `TEST_DB_HOST` они пропускаются.

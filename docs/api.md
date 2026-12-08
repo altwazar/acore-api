@@ -18,9 +18,11 @@
   молчание параметра — `API_DEFAULT_LOCALE`. Ответ echoes в `meta.locale`. Для `enUS`
   читаются базовые колонки `acore_*`, для остальных — таблицы `*_locale` (в списке персонажей
   и в карточке локализуемых полей пока нет: имена рас, классов, навыков и веток талантов —
-  словари Go, у них одна варианта).
+  словари Go, у них одна варианта; имена предметов в экипировке локалируются
+  `item_template_locale`).
 - Полей, которых нет в базе, в ответе нет вовсе: дата сдачи квестов, история боёв арены,
-  банк гильдии, трансмог, рейдовые логи. Это же правило к блокам карточки — `guild` у персонажа
+  банк гильдии, трансмог, рейдовые логи, вставленные в сокеты камни, пресеты экипировки.
+  Это же правило к блокам карточки — `guild` у персонажа
   без гильдии отсутствует, а не `null`.
 - Неизвестные query-параметры игнорируются; известные, но недопустимые — 400.
 - Кроме служебных маршрутов, справочников и входа, все маршруты требуют
@@ -41,7 +43,7 @@
 | маршрут | почему открыт |
 | --- | --- |
 | `GET /healthz`, `GET /readyz` | пробы процесса, их вызывает оркестратор |
-| `GET /api/v1/catalog/*` | словари рас, классов, пола и список гильдий |
+| `GET /api/v1/catalog/*` | словари рас, классов, пола, слотов экипировки и типов инвентаря, список гильдий |
 | `POST /api/v1/auth/token` | вход; он и выдаёт токен |
 
 Непринятый запрос отвечает 401 в problem+json и заголовком `WWW-Authenticate` — схема плюс
@@ -467,9 +469,137 @@ curl 'http://127.0.0.1:8080/api/v1/characters/0'                    # 400: guid 
 zero: "0"`, и у неизвестного id: `Character with id 999999 not found`. Нерусское
 написание имени (`Келес`) — 400: буквальный `varchar(12)` латиницей, сервер таких имён не хранит.
 
-## Справочники: `GET /api/v1/catalog/{races,classes,genders}`
+## Экипировка: `GET /api/v1/characters/{id}/equipment` и `GET /api/v1/characters/by-name/{name}/equipment`
 
-Словари рас, классов и пола (`internal/catalog`) для селектов панели фильтров:
+Надетые предметы персонажа: в `character_inventory` это строки `bag = 0` и `slot <= 19`
+(`bag` — guid контейнера с предметом; строки с `bag = 0` выше слота 19 — остальные слоты сумок,
+ячейки надетых сумок и банк, они в ответ не входят). Один joined-запрос; объекта пагинации нет —
+в области экипировки не больше двадцати слотов, список всегда полный и упорядочен по `slot`,
+в `meta` только `locale`. У персонажа без надетых вещей — `items: []`, а не отсутствующее поле.
+
+- Код и ключ словаря идут парами: `quality`/`qualityName`, `invType`/`invTypeName`,
+  `itemClass`/`itemClassName` и `itemSubclass`/`itemSubclassName` (subclass осмыслен только
+  внутри class). Незнакомый код остаётся в ответе кодом без имени.
+- Иконка — `icon`, имя файла в нижнем регистре без расширения (`aowow.dbc_itemdisplayinfo`);
+  путь к файлу строит фронт: `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg`.
+- Имя предмета локализуется `?locale=` через `item_template_locale` (для `enUS` — базовая
+  колонка `item_template.name`). Остальные тексты от локали не зависят: ключи словарей Go и
+  строки справочника `aowow`, они только в enUS (Known data gaps).
+- Полей, которых у предмета нет, в ответе нет: `durabilityCurrent`/`durabilityMax` — парой и
+  только у вещей, которые могут носитьиться; `delay` и `damages` — только у оружия (`delay`
+  идёт вместе с `damages`, у не-оружия это заполняющая тысяча шаблона); `containerSlots` —
+  только у сумок; `armor` и `block` отдаются всегда (у остального — нули, `block` ненулевой
+  только у щитов); сокеты, `socketBonus`, `enchant`, `randomProperty`, `set` — у тех, у кого
+  они есть.
+- `enchant` — зачарование, наложенное на экземпляр (первая группа `item_instance.enchantments`),
+  `randomProperty` — случайный суффикс экземпляра (`randomPropertyId`). Это независимые поля,
+  способные сосуществовать на одном предмете. Вставленные в сокеты камни не отдаются — они
+  лежат в `enchantments` группами после первой (Known data gaps).
+- Правила `{id}` и `{name}`, ошибки 400/404 — те же, что у карточки.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/2507/equipment'
+curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/by-name/Keles/equipment?locale=ruRU'
+```
+
+Ответ `/api/v1/characters/2507/equipment` (сокр.: 17 предметов, показаны четыре — шлем, пояс
+с суффиксом, оружие и сумка):
+
+```json
+{
+  "data": {
+    "characterId": 2507,
+    "characterName": "Keles",
+    "items": [
+      {
+        "slot": 0, "slotName": "Head",
+        "itemGuid": 6556266, "itemEntry": 4724,
+        "name": "Humbert's Helm", "icon": "inv_helmet_20",
+        "quality": 2, "qualityName": "Uncommon",
+        "invType": 1, "invTypeName": "Head",
+        "itemClass": 4, "itemClassName": "Armor",
+        "itemSubclass": 2, "itemSubclassName": "LeatherArmor",
+        "itemLevel": 30, "requiredLevel": 25,
+        "durabilityCurrent": 39, "durabilityMax": 50,
+        "armor": 76, "block": 0,
+        "stats": [
+          { "type": 7, "name": "Stamina", "value": 8 },
+          { "type": 3, "name": "Agility", "value": 7 }
+        ]
+      },
+      {
+        "slot": 5, "slotName": "Waist",
+        "itemGuid": 2479929, "itemEntry": 6594,
+        "name": "Battleforge Girdle", "icon": "inv_belt_11",
+        "quality": 2, "qualityName": "Uncommon",
+        "invType": 6, "invTypeName": "Waist",
+        "itemClass": 4, "itemClassName": "Armor",
+        "itemSubclass": 3, "itemSubclassName": "MailArmor",
+        "itemLevel": 28, "requiredLevel": 23,
+        "durabilityCurrent": 27, "durabilityMax": 35,
+        "armor": 108, "block": 0,
+        "randomProperty": { "id": 1194, "name": "of the Bear" }
+      },
+      {
+        "slot": 15, "slotName": "MainHand",
+        "itemGuid": 10261993, "itemEntry": 13048,
+        "name": "Looming Gavel", "icon": "inv_hammer_04",
+        "quality": 3, "qualityName": "Rare",
+        "invType": 13, "invTypeName": "Weapon",
+        "itemClass": 2, "itemClassName": "Weapon",
+        "itemSubclass": 4, "itemSubclassName": "OneHandMace",
+        "itemLevel": 31, "requiredLevel": 26,
+        "durabilityCurrent": 81, "durabilityMax": 90,
+        "armor": 0, "block": 0,
+        "delay": 2400,
+        "damages": [ { "min": 33, "max": 62, "type": 0, "typeName": "Physical" } ],
+        "stats": [
+          { "type": 7, "name": "Stamina", "value": 6 },
+          { "type": 3, "name": "Agility", "value": 3 }
+        ]
+      },
+      {
+        "slot": 19, "slotName": "Bag1",
+        "itemGuid": 2565283, "itemEntry": 41600,
+        "name": "Glacial Bag", "icon": "inv_misc_bag_enchantedrunecloth",
+        "quality": 3, "qualityName": "Rare",
+        "invType": 18, "invTypeName": "Bag",
+        "itemClass": 1, "itemClassName": "Container",
+        "itemSubclass": 0, "itemSubclassName": "Bag",
+        "itemLevel": 80, "requiredLevel": 0,
+        "armor": 0, "block": 0,
+        "containerSlots": 22
+      }
+    ]
+  },
+  "meta": { "locale": "enUS" }
+}
+```
+
+С предметом, у которого есть сокеты и бонус за них (47 Adnin, нагрудник 43410), и с наложенным
+зачарованием (2507, кольчуга 3733) эти поля выглядят так:
+
+```json
+{
+  "itemEntry": 43410,
+  "sockets": [ { "color": 2, "colorName": "Red" }, { "color": 4, "colorName": "Yellow" } ],
+  "socketBonus": { "id": 3310, "name": "+6 Intellect" }
+}
+```
+
+```json
+{
+  "itemEntry": 3733,
+  "enchant": { "id": 254, "name": "+25 Health" }
+}
+```
+
+При `?locale=ruRU` имена предметов читаются из `item_template_locale` — шлем 2507 становится
+`"Шлем Гумберта"`; коды, словари и справочные тексты от локали не меняются.
+
+## Справочники: `GET /api/v1/catalog/{races,classes,genders,equipment-slots,inventory-types}`
+
+Словари `internal/catalog` для селектов панели фильтров и для подписей ответов:
 `value = code`, `label = name`. Данные статичные, база не опрашивается — 500 у
 справочников нет.
 
@@ -478,6 +608,8 @@ zero: "0"`, и у неизвестного id: `Character with id 999999 not fou
 | `GET /api/v1/catalog/races` | `{code, name, faction}` | 10 играбельных рас, id 1..11 без 9 |
 | `GET /api/v1/catalog/classes` | `{code, name}` | 10 классов, id 1..11 без 10 (в WotLK не используется) |
 | `GET /api/v1/catalog/genders` | `{code, name}` | 0 `Male`, 1 `Female` |
+| `GET /api/v1/catalog/equipment-slots` | `{code, name}` | 20 слотов области экипировки, коды 0..19 (`EQUIPMENT_SLOT_*`); слоты сумок 20..22, ячейки сумок и банк — не позиции экипировки |
+| `GET /api/v1/catalog/inventory-types` | `{code, name}` | 29 типов инвентаря, коды 0..28 (`INVTYPE_*`), включая определённые движком, но не встречающиеся на сервере (24 Ammo, 27 Quiver) |
 
 - Порядок — по возрастанию `code`; список всегда полный, пагинации нет.
 - `meta` у справочников — `{total, locale}`: число записей и echo локали.
@@ -486,10 +618,15 @@ zero: "0"`, и у неизвестного id: `Character with id 999999 not fou
   на ответ не влияет.
 - NPC-расы (9, 12..21) и неиспользуемый класс 10 в справочники не входят, но
   фильтрами списка персонажей остаются валидными значениями (пустой список).
+- Словари слотов и типов инвентаря — те же, что подписывают `slotName` и `invTypeName`
+  ответа экипировки; справочники нужны фронту, чтобы строить подписи и фильтры по кодам.
+  Остальные словари снаряжения (quality, subclass, stat, школы урона, цвета сокетов)
+  наружу отдельными маршрутами не отдаются — их подписи уже в ответе `/equipment`.
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/catalog/races'
 curl 'http://127.0.0.1:8080/api/v1/catalog/classes?locale=ruRU'
+curl 'http://127.0.0.1:8080/api/v1/catalog/equipment-slots'
 ```
 
 Ответ `/api/v1/catalog/races` (сокращённо):

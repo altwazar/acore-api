@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: acore-api
-  version: 0.10.0
+  version: 0.11.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение; доступ по Bearer-токену.
@@ -52,6 +52,13 @@ info:
       о пароле и персональные данные;
     - регистрация аккаунта через сторонний сервис в этой базе не выделяется: аккаунт
       описывается строкой `acore_auth.account` как есть, включая `joindate`;
+    - снаряжение: вставленные в сокеты камни не отдаются — они лежат в `item_instance.enchantments`
+      группами после первой, сервер извлекает из колонки только id наложенного зачарования;
+      тексты зачарований, суффиксов и сетов доступны только в enUS (колонки `*_locale`
+      справочных таблиц `aowow` на этом сервере пусты, `discovery/endpoint/api/v1/equipment/02-icon.sql`);
+      отдаются только надетые предметы — содержимое сумок и банка персонажа и пресеты
+      экипировки (`character_equipmentsets` на этом сервере пуст) вне ответа; состояние
+      «привязан» (`item_instance.item_flags`) в ответе не показывается;
 servers:
   - url: http://127.0.0.1:8080
     description: локальный запуск (make run), адрес берётся из API_HOST/API_PORT
@@ -63,8 +70,11 @@ tags:
     description: вход игровым аккаунтом и карточка аккаунта владельца токена
   - name: characters
     description: персонажи
+  - name: equipment
+    description: надетые снаряжение и предметы персонажа
   - name: catalog
-    description: справочники для фронта (словари рас, классов, пола; список гильдий)
+    description: справочники для фронта (словари рас, классов, пола, слотов экипировки
+      и типов инвентаря; список гильдий)
 
 # Авторизация по умолчанию требуется на всех маршрутах. Публичные маршруты говорят об этом
 # явно (`security: []`) — список открытого это allowlist, новый эндпоинт закрыт, пока его
@@ -400,6 +410,170 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /api/v1/characters/{id}/equipment:
+    get:
+      tags: [equipment]
+      summary: снаряжение персонажа по id
+      description: |
+        Отдаёт надетые предметы: в `character_inventory` это строки `bag = 0` и
+        `slot <= 19` — колонка `bag` это guid контейнера, в котором лежит предмет, а
+        строки с `bag = 0` выше слота 19 это остальные слоты сумок, ячейки надетых
+        сумок и банк. Ответ — единственный объект, пагинации нет: в области
+        экипировки не больше двадцати слотов, список всегда полный и упорядочен по
+        `slot`; в `meta` только `locale`. У персонажа без надетых вещей `items: []`.
+        Один joined-запрос (cost 20.7 для 17 строк, `discovery/endpoint/api/v1/equipment/01-sources.sql`).
+        Имена предметов локализуемы (`item_template_locale`, для enUS — базовая колонка
+        `item_template.name`) и зависят от `?locale=`; остальные тексты — ключи
+        словарей Go и справочные строки `aowow` (только enUS, см. Known data gaps).
+        Иконка — имя файла без расширения и в нижнем регистре, фронт строит путь сам:
+        `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg`.
+        Код и ключ словаря идут парами (`quality`/`qualityName`, `invType`/`invTypeName`,
+        `itemClass`/`itemClassName` и `itemSubclass`/`itemSubclassName` — subclass
+        осмыслен только внутри class); незнакомый код остаётся в ответе без имени.
+        Полей, которых у предмета нет, в ответе нет: прочность только у вещей, которые
+        могут носитьиться (`durabilityCurrent`/`durabilityMax` парой), `delay` и
+        `damages` только у оружия, `containerSlots` только у сумок, сокеты, `socketBonus`,
+        `enchant`, `randomProperty` и `set` — у тех, у кого они есть. `enchant` —
+        зачарование, наложенное на экземпляр (первая группа `item_instance.enchantments`),
+        `randomProperty` — случайный суффикс экземпляра; это независимые поля, способные
+        сосуществовать на одном предмете. Вставленные в сокеты камни не отдаются
+        (Known data gaps).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: characters.guid
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: надетые предметы персонажа
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/EquipmentPayload"
+                  meta:
+                    $ref: "#/components/schemas/EquipmentMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/characters/by-name/{name}/equipment:
+    get:
+      tags: [equipment]
+      summary: снаряжение персонажа по полному имени
+      description: |
+        Тот же ответ, что и у `/api/v1/characters/{id}/equipment`: имя ищется так же,
+        как у карточки, — совпадением целиком с приведением регистра
+        (`LOWER(c.name) = LOWER(?)`), сегмент пути проверяется по правилу игрового
+        имени (`^[A-Za-z]{1,12}$`). Цифра, дефис, кириллица или тринадцать букв — 400,
+        неизвестное имя из букв — 404.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: полное имя персонажа, регистр не важен
+          schema:
+            type: string
+            pattern: '^[A-Za-z]{1,12}$'
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: надетые предметы персонажа
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/EquipmentPayload"
+                  meta:
+                    $ref: "#/components/schemas/EquipmentMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/catalog/equipment-slots:
+    get:
+      tags: [catalog]
+      summary: справочник слотов экипировки
+      security: []  # публичный маршрут: токена не требует
+      description: |
+        Статичный словарь: двадцать позиций области экипировки, коды 0..19 — те же
+        значения `character_inventory.slot`, что отдают `slot`/`slotName` ответа
+        `/equipment`. Имена — константы движка EQUIPMENT_SLOT_* (Head, Neck, ...,
+        Bag1). Остальные три слота сумок (20..22), ячейки сумок и банк позициями
+        экипировки не являются и в словарь не входят. Порядок по возрастанию `code`,
+        `?locale=` только проверяется и возвращается в `meta.locale`.
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: полный список слотов экипировки
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogEntry"
+                  meta:
+                    $ref: "#/components/schemas/CatalogMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/catalog/inventory-types:
+    get:
+      tags: [catalog]
+      summary: справочник типов инвентаря предмета
+      security: []  # публичный маршрут: токена не требует
+      description: |
+        Статичный словарь: коды 0..28 колонки `item_template.InventoryType` — те же
+        значения, что отдают `invType`/`invTypeName` ответа `/equipment`. Имена —
+        константы движка INVTYPE_* (NonEquip, Head, ..., Relic). Слот и тип инвентяря
+        — разные справочники: слот 14 это Back, а стоящий в нём плащ имеет тип 16
+        (Cloak). Коды 24 (Ammo) и 27 (Quiver) движком определены, но шаблонов предметов
+        с ними на этом сервере нет — словарь их включает.
+      parameters:
+        - $ref: "#/components/parameters/Locale"
+      responses:
+        "200":
+          description: полный список типов инвентаря
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogEntry"
+                  meta:
+                    $ref: "#/components/schemas/CatalogMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
 
   /api/v1/catalog/races:
     get:
@@ -990,6 +1164,200 @@ components:
         order:
           type: string
           enum: [asc, desc]
+
+    EquipmentPayload:
+      type: object
+      description: снаряжение одного персонажа; пагинации нет, список всегда полный
+      required: [characterId, characterName, items]
+      properties:
+        characterId:
+          type: integer
+          description: characters.guid
+        characterName:
+          type: string
+          description: как персонаж записан на сервере, регистр сервера
+        items:
+          type: array
+          description: надетые предметы в порядке slot; пустой список, если носить нечего
+          items:
+            $ref: "#/components/schemas/EquipmentItem"
+      additionalProperties: false
+
+    EquipmentMeta:
+      type: object
+      description: meta снаряжения; пагинации и сортировки нет — порядок по slot
+      required: [locale]
+      properties:
+        locale:
+          type: string
+          description: echo локали запроса; влияет только на имя предмета
+
+    EquipmentItem:
+      type: object
+      required: [slot, itemGuid, itemEntry, name, quality, invType, itemClass, itemSubclass, itemLevel, requiredLevel, armor, block]
+      properties:
+        slot:
+          type: integer
+          description: character_inventory.slot, область экипировки 0..19
+        slotName:
+          type: string
+          description: ключ словаря слотов (Head, Neck, ..., Bag1); отсутствует, если код не знаком
+        itemGuid:
+          type: integer
+          description: item_instance.guid — экземпляр предмета у этого персонажа
+        itemEntry:
+          type: integer
+          description: item_template.entry — шаблон предмета
+        name:
+          type: string
+          description: имя предмета; локализуется параметром `?locale=`
+        icon:
+          type: string
+          description: |
+            имя файла иконки в нижнем регистре без расширения (inventoryIcon1 справочника
+            `aowow.dbc_itemdisplayinfo`); путь к файлу строит фронт:
+            `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg`
+        quality:
+          type: integer
+          description: item_template.Quality
+        qualityName:
+          type: string
+          description: ключ словаря (Junk, Common, ..., Heirloom)
+        invType:
+          type: integer
+          description: item_template.InventoryType
+        invTypeName:
+          type: string
+          description: ключ словаря INVTYPE_* (Head, Cloak, TwoHandedWeapon, ...)
+        itemClass:
+          type: integer
+          description: item_template.class
+        itemClassName:
+          type: string
+          description: ключ словаря ITEM_CLASS_* (Weapon, Armor, Container, ...)
+        itemSubclass:
+          type: integer
+          description: item_template.subclass, осмыслен только вместе с itemClass
+        itemSubclassName:
+          type: string
+          description: ключ словаря подкласса (Dagger, PlateArmor, SoulBag, ...)
+        itemLevel:
+          type: integer
+        requiredLevel:
+          type: integer
+          description: RequiredLevel, 0 — без требования уровня
+        durabilityCurrent:
+          type: integer
+          description: прочность экземпляра (item_instance.durability); пара с durabilityMax,
+            отсутствует у предметов, которые не могут носитьиться
+        durabilityMax:
+          type: integer
+          description: MaxDurability шаблона
+        armor:
+          type: integer
+          description: 0 у предметов без брони
+        block:
+          type: integer
+          description: блок щита; на этом сервере ненулевой только у щитов
+        containerSlots:
+          type: integer
+          description: число ячеек, только у сумок (item_template.ContainerSlots > 0)
+        delay:
+          type: integer
+          description: скорость оружия в миллисекундах; отдаётся вместе с damages,
+            у остального оружия-не-предметов это заполняющее значение шаблона
+        damages:
+          type: array
+          description: группы урона оружия, не больше двух
+          items:
+            $ref: "#/components/schemas/EquipmentDamage"
+        stats:
+          type: array
+          description: заполненные пары (stat_type, stat_value) шаблона
+          items:
+            $ref: "#/components/schemas/EquipmentStat"
+        sockets:
+          type: array
+          description: сокеты предмета; что в них вставлено — вне ответа (Known data gaps)
+          items:
+            $ref: "#/components/schemas/EquipmentSocket"
+        socketBonus:
+          type: object
+          description: текст бонуса за экипированные сокеты; id той же справочной таблицы,
+            что и enchant
+          $ref: "#/components/schemas/EquipmentRef"
+        enchant:
+          type: object
+          description: зачарование, наложенное на экземпляр (первая группа item_instance.enchantments)
+          $ref: "#/components/schemas/EquipmentRef"
+        randomProperty:
+          type: object
+          description: случайный суффикс экземпляра (randomPropertyId); независим от enchant
+          $ref: "#/components/schemas/EquipmentRef"
+        set:
+          type: object
+          description: сет шаблона предмета (item_template.itemset)
+          $ref: "#/components/schemas/EquipmentRef"
+      additionalProperties: false
+
+    EquipmentDamage:
+      type: object
+      required: [min, max, type]
+      properties:
+        min:
+          type: number
+        max:
+          type: number
+        type:
+          type: integer
+          description: школа урона (SPELL_SCHOOL_*)
+        typeName:
+          type: string
+          description: ключ словаря (Physical, Fire, ...); незнакомый код остаётся без имени
+      additionalProperties: false
+
+    EquipmentStat:
+      type: object
+      description: одна пара (stat_type_i, stat_value_i) шаблона; значение может быть отрицательным
+      required: [type, value]
+      properties:
+        type:
+          type: integer
+          description: код ITEM_MOD_*
+        name:
+          type: string
+          description: ключ словаря (Agility, AttackPower, ...); незнакомый код остаётся без имени
+        value:
+          type: integer
+      additionalProperties: false
+
+    EquipmentSocket:
+      type: object
+      description: сокет предмета; color — маска, как в socketColor_i
+      required: [color]
+      properties:
+        color:
+          type: integer
+          description: маска цвета сокета (1 Meta, 2 Red, 4 Yellow, 8 Blue, 14 Prismatic)
+        colorName:
+          type: string
+          description: ключ словаря; незнакомая маска остаётся без имени
+      additionalProperties: false
+
+    EquipmentRef:
+      type: object
+      description: |
+        справочный объект «id + текст»: наложенное зачарование, случайный суффикс,
+        сет или бонус сокета. Текст только в enUS (Known data gaps); неизвестный
+        справочнику id отдаётся без имени.
+      required: [id]
+      properties:
+        id:
+          type: integer
+          description: aowow_itemenchantment.id, aowow_itemrandomenchant.id или aowow_itemset.id
+        name:
+          type: string
+      additionalProperties: false
 
     CatalogRace:
       type: object

@@ -31,11 +31,13 @@ internal/platform/db/        пул go-sql-driver, ping, проверка нал
 internal/platform/httpx/     gin engine, middleware, envelope, problem+json, пагинация, locale, фильтры
 internal/catalog/            enum-словари (перечень отсутствующих полей - "Known data gaps" в openapi.yaml)
                              + справочники, собранные из aowow (скилл-лайны, ветки талантов)
-internal/catalogapi/         HTTP-слой словарей internal/catalog: /api/v1/catalog/{races,classes,genders}
+internal/catalogapi/         HTTP-слой словарей internal/catalog: /api/v1/catalog/{races,classes,genders,
+                             equipment-slots,inventory-types}
 internal/characters/         handler.go service.go repository.go dto.go *_test.go
+internal/equipment/          снаряжение: надетые предметы (область bag=0, slot<=19), словари предмета
 internal/auth/               srp6.go token.go repository.go service.go dto.go handler.go middleware.go limiter.go
 internal/guilds/             справочник гильдий /api/v1/catalog/guilds (читает guild, это не словарь)
-db/queries/<feature>/*.sql   SQL для sqlc (auth/, characters/, guilds/)
+db/queries/<feature>/*.sql   SQL для sqlc (auth/, characters/, equipment/, guilds/)
 db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры боевой БД (см. ниже), не править руками
 db/gen/<feature>/            сгенерированный sqlc-код
 db/sqlc/                     подмножество db/schema для парсера sqlc (scripts/gen-sqlc-schema.sh, в git не коммитится)
