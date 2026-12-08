@@ -428,6 +428,19 @@ func (s *Service) build(ctx context.Context, base CardBase) (*Detail, bool, erro
 	d.Skills = toSkills(skillRows)
 	d.Talents = toTalents(base.Class, talentRows)
 
+	// The talent groups of the character, read from the two columns of characters.
+	// hasSecondBuild is a fact of every row, so it is always reported, false included.
+	// activeTalentGroup is 0-based while the specs block numbers a group by its bit,
+	// hence the +1; the engine keeps activeTalentGroup < talentGroupsCount (0 violations
+	// over the roster, 11-active-spec.sql, 2), so the reported group is one the specs
+	// block could name. It may still hold no points, in which case specs has fewer
+	// entries than the active one (11-active-spec.sql, 5).
+	d.HasSecondBuild = base.TalentGroupsCount > 1
+	if d.HasSecondBuild {
+		spec := int(base.ActiveTalentGroup) + 1
+		d.ActiveSpec = &spec
+	}
+
 	if base.BotType != nil {
 		code := int(*base.BotType)
 		d.BotType = &code

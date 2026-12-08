@@ -56,7 +56,10 @@ show GET '/api/v1/characters?guildName=NoSuchGuildAtAll'
 # The name is matched whole, LOWER(name)=LOWER(?), so the case of the answer does not matter.
 # talents reports invested points per tree inside each build (spec 1 and 2 are the bits of
 # character_talent.specMask); a tree with no points is absent, so is a build with no trees
-# (discovery/endpoint/api/v1/characters/10-talent-points.sql).
+# (discovery/endpoint/api/v1/characters/10-talent-points.sql). hasSecondBuild says whether
+# the character has a second build at all and activeSpec is the one it stands in, same
+# numbering, present only with two builds (11-active-spec.sql): 2507 answers true and 2,
+# 346 and 506 answer false with no activeSpec.
 show GET '/api/v1/characters/2507'
 show GET '/api/v1/characters/by-name/Keles'
 show GET '/api/v1/characters/by-name/keles'

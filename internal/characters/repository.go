@@ -73,36 +73,41 @@ type Repository interface {
 // before the dictionaries and the formatting turn it into a response. The pointer
 // fields are the LEFT JOIN misses: no bot type row, no guild. CreationEpoch is the
 // UNIX_TIMESTAMP of creation_date - the epoch, not the column, because the column's
-// text form follows the server session zone (07-card.sql, 8.1).
+// text form follows the server session zone (07-card.sql, 8.1). TalentGroupsCount and
+// ActiveTalentGroup are the two talent group columns of characters: how many talent
+// groups the character has at all, and the 0-based index of the one it stands in
+// (11-active-spec.sql, 1).
 type CardBase struct {
-	ID               int32
-	Name             string
-	Level            uint8
-	Gender           uint8
-	Race             uint8
-	Class            uint8
-	Skin             uint8
-	Face             uint8
-	HairStyle        uint8
-	HairColor        uint8
-	FacialStyle      uint8
-	CreationEpoch    int64
-	Online           bool
-	LogoutTime       uint32
-	TimePlayed       uint32
-	LevelTime        uint32
-	Money            uint32
-	TotalHonorPoints uint32
-	TodayHonorPoints uint32
-	TotalKills       uint32
-	TodayKills       uint16
-	IsBot            bool
-	BotType          *uint8
-	GuildID          *int32
-	GuildName        *string
-	GuildRank        *uint8
-	GuildRankName    *string
-	GuildIsLeader    bool
+	ID                int32
+	Name              string
+	Level             uint8
+	Gender            uint8
+	Race              uint8
+	Class             uint8
+	Skin              uint8
+	Face              uint8
+	HairStyle         uint8
+	HairColor         uint8
+	FacialStyle       uint8
+	CreationEpoch     int64
+	Online            bool
+	LogoutTime        uint32
+	TimePlayed        uint32
+	LevelTime         uint32
+	Money             uint32
+	TotalHonorPoints  uint32
+	TodayHonorPoints  uint32
+	TotalKills        uint32
+	TodayKills        uint16
+	TalentGroupsCount uint8
+	ActiveTalentGroup uint8
+	IsBot             bool
+	BotType           *uint8
+	GuildID           *int32
+	GuildName         *string
+	GuildRank         *uint8
+	GuildRankName     *string
+	GuildIsLeader     bool
 }
 
 // ArenaTeamRow is one membership joined with its team.
@@ -466,29 +471,31 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 // the reason the mapping below is written once.
 func cardBase(row gendb.GetCharacterCardByIDRow) CardBase {
 	base := CardBase{
-		ID:               int32(row.ID),
-		Name:             row.Name,
-		Level:            row.Level,
-		Gender:           row.Gender,
-		Race:             row.Race,
-		Class:            row.Class,
-		Skin:             row.Skin,
-		Face:             row.Face,
-		HairStyle:        row.Hairstyle,
-		HairColor:        row.Haircolor,
-		FacialStyle:      row.Facialstyle,
-		CreationEpoch:    row.CreationTs,
-		Online:           row.Online != 0,
-		LogoutTime:       row.LogoutTime,
-		TimePlayed:       row.Totaltime,
-		LevelTime:        row.Leveltime,
-		Money:            row.Money,
-		TotalHonorPoints: row.Totalhonorpoints,
-		TodayHonorPoints: row.Todayhonorpoints,
-		TotalKills:       row.Totalkills,
-		TodayKills:       row.Todaykills,
-		IsBot:            boolFromExpr(row.IsBot),
-		GuildIsLeader:    row.GuildIsLeader != 0,
+		ID:                int32(row.ID),
+		Name:              row.Name,
+		Level:             row.Level,
+		Gender:            row.Gender,
+		Race:              row.Race,
+		Class:             row.Class,
+		Skin:              row.Skin,
+		Face:              row.Face,
+		HairStyle:         row.Hairstyle,
+		HairColor:         row.Haircolor,
+		FacialStyle:       row.Facialstyle,
+		CreationEpoch:     row.CreationTs,
+		Online:            row.Online != 0,
+		LogoutTime:        row.LogoutTime,
+		TimePlayed:        row.Totaltime,
+		LevelTime:         row.Leveltime,
+		Money:             row.Money,
+		TotalHonorPoints:  row.Totalhonorpoints,
+		TodayHonorPoints:  row.Todayhonorpoints,
+		TotalKills:        row.Totalkills,
+		TodayKills:        row.Todaykills,
+		TalentGroupsCount: row.Talentgroupscount,
+		ActiveTalentGroup: row.Activetalentgroup,
+		IsBot:             boolFromExpr(row.IsBot),
+		GuildIsLeader:     row.GuildIsLeader != 0,
 	}
 	if row.BotType.Valid {
 		v := uint8(row.BotType.Int16)

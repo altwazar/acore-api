@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: acore-api
-  version: 0.9.0
+  version: 0.10.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение, без авторизации.
@@ -23,7 +23,12 @@ info:
     - трансмогрификация и рейдовые логи персонажа;
     - питомцы охотника и известные заклинания персонажа;
     - список изученных талантов по пунктам — карточка отдаёт только очки по веткам и
-      сборкам, сами таланты и их порядок — отдельный этап.
+      сборкам, сами таланты и их порядок — отдельный этап;
+    - имя сборки («Frost», «Unholy») — сборки в базе не имеют имён, карточка называет их
+      битом маски (`talents.specs[].spec`) и говорит, в какой из них персонаж стоит
+      (`activeSpec`); «специализация персонажа» как факт в базе тоже не хранится, а
+      вывод по очкам расходится с аурами-маркерами
+      (discovery/endpoint/api/v1/characters/03-spec.sql);
 servers:
   - url: http://127.0.0.1:8080
     description: локальный запуск (make run), адрес берётся из API_HOST/API_PORT
@@ -516,6 +521,7 @@ components:
         - moneyCopper
         - pvp
         - skills
+        - hasSecondBuild
         - isBot
       properties:
         id:
@@ -605,6 +611,22 @@ components:
           allOf:
             - $ref: "#/components/schemas/TalentsSummary"
           description: отсутствует, если у персонажа нет ни одной строки character_talent
+        hasSecondBuild:
+          type: boolean
+          description: |
+            characters.talentGroupsCount > 1 — открыта ли у персонажа вторая сборка вообще.
+            Поле есть у каждого персонажа, false — тоже ответ. Оно не зависит от блока
+            `talents`: колонки characters есть и у того, кто не изучил ни одного таланта
+        activeSpec:
+          type: integer
+          enum: [1, 2]
+          description: |
+            сборка, в которой персонаж стоит сейчас, в той же нумерации, что
+            `talents.specs[].spec` (бит маски: 1 — первая сборка, 2 — вторая); это
+            characters.activeTalentGroup + 1. Отсутствует, если вторая сборка не открыта:
+            при одной сборке ответ одинаков у всех персонажей сервера и ничего не говорит
+            о персонаже. Открытая вторая сборка может не содержать очков — тогда `specs`
+            короче, чем позволяет это поле
         isBot:
           type: boolean
           description: аккаунт `LIKE 'rndbot%'`; имя персонажа на роль бота не влияет

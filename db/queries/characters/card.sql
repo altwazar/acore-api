@@ -1,7 +1,8 @@
 -- GET /api/v1/characters/{id} and GET /api/v1/characters/by-name/{name} - the card
 -- queries (stage 9). Every statement is the measured shape from
--- discovery/endpoint/api/v1/characters/07-card.sql (the PREPARE blocks there are text
--- identical to these, so the discovery timings and EXPLAINs apply as written):
+-- discovery/endpoint/api/v1/characters/07-card.sql (its PREPARE blocks are these
+-- statements, so the timings and EXPLAINs there apply as written; where a later file
+-- changed a statement, that file is the record of the new shape):
 -- the card is seven small queries, not one joined monster, because the blocks are
 -- one-to-many (teams, brackets, skills, talents) and each one is a PRIMARY-key lookup
 -- costing ~0.2 ms. The full card was measured at 15-17 ms wall on the research server.
@@ -26,6 +27,13 @@
 -- grouping by its value: one row can belong to both builds (the engine ORs the group bit
 -- into the existing row), so mask 3 is not a third spec
 -- (discovery/endpoint/api/v1/characters/10-talent-points.sql, 3 and 7).
+--
+-- The two talent group columns of characters come along in the base row for the same block:
+-- talentGroupsCount says whether a second build exists at all, activeTalentGroup is the
+-- 0-based index of the one the character stands in, and the spec numbering of the block is
+-- the bit 1 << activeTalentGroup. Both columns are NOT NULL with defaults 1 and 0, so
+-- neither needs a nullable type in the generated Go
+-- (discovery/endpoint/api/v1/characters/11-active-spec.sql).
 --
 -- Two places where the text here is wider than the prepared statements of 07-card.sql,
 -- both only so that the generated Go can name the column:
@@ -56,6 +64,7 @@ SELECT c.guid                        AS id,
        UNIX_TIMESTAMP(c.creation_date) AS creation_ts,
        c.online, c.logout_time, c.totaltime, c.leveltime, c.money,
        c.totalHonorPoints, c.todayHonorPoints, c.totalKills, c.todayKills,
+       c.talentGroupsCount, c.activeTalentGroup,
        (a.username LIKE 'rndbot%')  AS is_bot,
        pat.account_type               AS bot_type,
        gm.guildid                     AS guild_id,
@@ -78,6 +87,7 @@ SELECT c.guid                        AS id,
        UNIX_TIMESTAMP(c.creation_date) AS creation_ts,
        c.online, c.logout_time, c.totaltime, c.leveltime, c.money,
        c.totalHonorPoints, c.todayHonorPoints, c.totalKills, c.todayKills,
+       c.talentGroupsCount, c.activeTalentGroup,
        (a.username LIKE 'rndbot%')  AS is_bot,
        pat.account_type               AS bot_type,
        gm.guildid                     AS guild_id,

@@ -74,6 +74,18 @@ type Detail struct {
 	Skills       []Skill       `json:"skills"`
 	Talents      *Talents      `json:"talents,omitempty"`
 
+	// hasSecondBuild and activeSpec are about the talent groups, not about the talents
+	// block, so they live on the card and not inside "talents": the two columns of
+	// characters exist for every character, including one without a single learned
+	// talent, while the block is absent for those. activeSpec is the group the
+	// character stands in, in the numbering of talents.specs[].spec (the bit, so 1
+	// for the first group and 2 for the second), and it is present only when a second
+	// group exists at all - with one group the answer is the same for every character
+	// of this roster and says nothing about the character
+	// (discovery/endpoint/api/v1/characters/11-active-spec.sql, 5).
+	HasSecondBuild bool `json:"hasSecondBuild"`
+	ActiveSpec     *int `json:"activeSpec,omitempty"`
+
 	IsBot       bool    `json:"isBot"`
 	BotType     *int    `json:"botType,omitempty"`
 	BotTypeName *string `json:"botTypeName,omitempty"`
