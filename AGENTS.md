@@ -27,6 +27,7 @@ internal/platform/db/        пул go-sql-driver, ping, проверка нал
 internal/platform/httpx/     gin engine, middleware, envelope, problem+json, пагинация, locale, фильтры
 internal/catalog/            enum-словари (discovery/gaps.md §5) + кэш справочников из aowow
 internal/characters/         handler.go service.go repository.go dto.go *_test.go
+internal/auth/               srp6.go token.go repository.go service.go dto.go handler.go middleware.go limiter.go
 internal/{guilds,arena,talents,equipment,quests,achievements,progression}/
 db/queries/*.sql             SQL для sqlc
 db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры боевой БД (см. ниже), не править руками
@@ -64,6 +65,10 @@ timestamp-дефолты съедут).
 
 - Успешный ответ: `{"data": ..., "meta": {...}}`; у списков `meta` = `{page, perPage, total, locale, sort}`.
 - Ошибки: RFC 9457, `application/problem+json` (`type`, `title`, `status`, `detail`, `instance`).
+- Авторизация: Bearer-токен на всех маршрутах, кроме `GET /healthz`, `GET /readyz`, `/api/v1/catalog/*`
+  и `POST /api/v1/auth/token` (аккаунты `acore_auth`, пароль проверяется пересчётом SRP6-верификатора).
+  Allowlist публичных путей - `publicRoutes()` в `cmd/api/app.go`: новый эндпоинт закрыт, пока его
+  не назвали там же, где он появляется. `salt`/`verifier`/`session_key`/`totp_secret`/почта наружу не отдаются.
 - Пагинация: `?page=` (с 1) + `?perPage=` (макс 100) + `total` в ответе.
 - Ключи JSON и имена query-параметров - lowerCamelCase (`guildId`, `itemEntry`, `?minLevel=80`).
 - Даты/timestamps - RFC3339 UTC (`creation_date`/`logout_time` - unix, `0` -> `null`; `0000-00-00` -> `null`).
