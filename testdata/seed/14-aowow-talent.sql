@@ -214,10 +214,12 @@ INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`,
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1397, 3, 0, 0, 5, 2, 19624, 4);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1401, 2, 0, 2, 1, 2, 20045, 2);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1403, 2, 0, 2, 0, 1, 20064, 5);
+INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1407, 2, 0, 2, 0, 2, 20101, 1);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1407, 2, 0, 2, 0, 2, 20105, 5);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1411, 2, 0, 2, 2, 1, 20120, 4);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1421, 2, 0, 1, 7, 0, 20135, 3);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1422, 2, 0, 1, 3, 2, 20140, 3);
+INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1423, 2, 0, 1, 2, 2, 20143, 1);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1423, 2, 0, 1, 2, 2, 20147, 5);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1429, 2, 0, 1, 5, 2, 20198, 3);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1430, 2, 0, 1, 6, 1, 20925, 1);
@@ -244,6 +246,7 @@ INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`,
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1624, 3, 0, 0, 1, 0, 35030, 2);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1625, 3, 0, 0, 1, 3, 19575, 2);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1627, 2, 0, 0, 5, 2, 25829, 5);
+INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1629, 2, 0, 1, 1, 2, 20096, 1);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1629, 2, 0, 1, 1, 2, 20100, 5);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1631, 2, 0, 2, 1, 0, 25957, 2);
 INSERT INTO `aowow`.`aowow_talents` (`id`, `class`, `petTypeMask`, `tab`, `row`, `col`, `spell`, `rank`) VALUES (1633, 2, 0, 2, 2, 0, 26016, 2);

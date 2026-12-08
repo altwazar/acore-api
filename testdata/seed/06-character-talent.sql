@@ -986,3 +986,13 @@ INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) 
 INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2508, 20337, 1);
 INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2508, 20375, 1);
 INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2508, 26023, 1);
+-- Synthetic rows, not from the research database: the second talent build (specMask 2)
+-- and a talent both builds know (specMask 3), shapes this roster never shows. See
+-- scripts/make-seed.sh for why they are needed.
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 20208, 3);
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 20216, 3);
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 31821, 3);
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 20239, 2);
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 20101, 2);
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 20096, 2);
+INSERT INTO `acore_characters`.`character_talent` (`guid`, `spell`, `specMask`) VALUES (2507, 20143, 2);

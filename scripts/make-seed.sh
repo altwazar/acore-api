@@ -107,6 +107,8 @@ log "персонажей ${#CHAR_IDS[@]}, аккаунтов ${#ACCOUNTS[@]}, �
 #   n number, required   N number, nullable   q text, required   Q text, nullable
 #   c a constant: expr is written into the INSERT as is and is not selected
 # For n/N/q/Q the selected expression is `name`, or expr when it is given.
+# The seventh argument of export_table, extra, is a list of VALUES tuples ("(a, b, c); ...")
+# printed after the selected rows, for fixture rows the research database does not have.
 AWK_INSERT=$(
 cat <<'AWK'
 BEGIN {
@@ -165,11 +167,26 @@ BEGIN {
   # connects without a default one (same convention as db/schema and sqlc.yaml).
   print "INSERT INTO `" schema "`.`" table "` (" cols ") VALUES (" values ");"
 }
+END {
+  if (extra != "") {
+    print "-- Synthetic rows, not from the research database: the second talent build (specMask 2)"
+    print "-- and a talent both builds know (specMask 3), shapes this roster never shows. See"
+    print "-- scripts/make-seed.sh for why they are needed."
+    n = split(extra, r, ";")
+    for (i = 1; i <= n; i++) {
+      gsub(/^[ \t\n]+|[ \t\n]+$/, "", r[i])
+      if (r[i] == "") continue
+      gsub(/[ \t\n]+/, " ", r[i])
+      print "INSERT INTO `" schema "`.`" table "` (" cols ") VALUES " r[i] ";"
+    }
+  }
+}
 AWK
 )
 
 export_table() {
-  local file=$1 schema=$2 table=$3 spec=$4 where=$5 order=$6
+  local file=$1 schema=$2 table=$3 spec=$4 where=$5 order=$6 extra=${7-}
+  extra=${extra//$'\n'/}
   local cols=() selects=() entry col kind expr
   IFS=';' read -ra entries <<< "$spec"
   for entry in "${entries[@]}"; do
@@ -202,10 +219,13 @@ export_table() {
   want=$(mysql_query -N -e "SELECT COUNT(*) FROM $schema.\`$table\` WHERE $where;")
   # Written next to the target and moved only after the checks pass, so a failed run cannot
   # leave a truncated fixture behind.
-  awk -v spec="$spec" -v schema="$schema" -v table="$table" -v cols="$col_list" "$AWK_INSERT" "$tmp" > "$file.partial"
+  awk -v spec="$spec" -v schema="$schema" -v table="$table" -v cols="$col_list" -v extra="$extra" "$AWK_INSERT" "$tmp" > "$file.partial"
   rm -f "$tmp"
+  # The rows this script synthesizes (extra) are not in the research database, so they are
+  # counted out of the file before comparing it with the source.
+  extra_rows=$(printf '%s' "$extra" | tr ';' '\n' | grep -c '[^[:space:]]' || true)
   got=$(grep -c '^INSERT INTO' "$file.partial" || true)
-  [ "$got" = "$want" ] || { rm -f "$file.partial"; die "$table: выгружено $got строк, в боевой $want"; }
+  [ "$got" = "$((want + extra_rows))" ] || { rm -f "$file.partial"; die "$table: выгружено $got строк (включая $extra_rows синтетических), в боевой $want"; }
   [ "$got" -gt 0 ] || { rm -f "$file.partial"; die "$table: в выборке нет ни одной строки"; }
   mv "$file.partial" "$file"
   log "  $(basename -- "$file"): $got строк"
@@ -248,10 +268,31 @@ export_table 05-guild-member.sql acore_characters guild_member \
 
 # 06: talents are not part of the list itself; they make the specialization probe
 # (discovery/endpoint/api/v1/characters/spec-probe.sql) runnable against the test database.
+#
+# The roster stores one talent group only - every exported row has specMask = 1 - while the
+# card splits the rank sum over the TAB_1 = 1 and TAB_2 = 2 bits, so the dual spec shape has
+# no real rows to copy and EXTRA_ROWS synthesizes it on 2507 Keles: four spells with specMask
+# = 2 (the second build taking talents the first does not, including rank 1 of Blessing of
+# Might where the first build has rank 5 - 20101 against 20105, one talent id and two spells,
+# so two rows) and three spells with specMask = 3 (a talent both builds know: one row carries
+# both bits, per the PRIMARY KEY (guid, spell) of character_talent). All seven spells are
+# outside the real rows of 2507: the four of the Holy tree (20208, 20216, 31821, 20239) are
+# talents the real build never touches, so the whole Holy tree of the fixture card is
+# synthetic. The first build keeps its real 21 points and gains the 7 of the shared Holy
+# talents (28 in all), the second has 13. There is no exclusion in the WHERE for them: if a
+# future export ever answers a real row for one of these spells, the loader stops on the
+# PRIMARY KEY of character_talent instead of writing the spell twice.
+# SYNTHETIC_TALENT_SPELLS lists the same spells: they also have to enter the aowow reference
+# export below, whose selection follows what the roster references, and the roster does not
+# reference these. The measurements and the resulting numbers are in
+# discovery/endpoint/api/v1/characters/10-talent-points.sql.
+SYNTHETIC_TALENT_SPELLS="20208, 20216, 31821, 20239, 20101, 20096, 20143"
 export_table 06-character-talent.sql acore_characters character_talent \
   "guid:n; spell:n; specMask:n" \
   "guid IN ($CHAR_IN)" \
-  "guid, spell"
+  "guid, spell" \
+  "(2507, 20208, 3); (2507, 20216, 3); (2507, 31821, 3);
+   (2507, 20239, 2); (2507, 20101, 2); (2507, 20096, 2); (2507, 20143, 2)"
 
 # 07/08/09: the per-character blocks of the card. character_achievement.date and
 # character_skills.max are exported for completeness; the card reads value/count only.
@@ -305,7 +346,8 @@ export_table 13-aowow-achievement.sql aowow aowow_achievement \
 
 export_table 14-aowow-talent.sql aowow aowow_talents \
   "id:n; class:n; petTypeMask:n; tab:n; row:n; col:n; spell:n; rank:n" \
-  "spell IN (SELECT DISTINCT spell FROM acore_characters.character_talent WHERE guid IN ($CHAR_IN))" \
+  "(spell IN (SELECT DISTINCT spell FROM acore_characters.character_talent WHERE guid IN ($CHAR_IN))
+    OR spell IN ($SYNTHETIC_TALENT_SPELLS))" \
   "id, \`rank\`"
 
 log "готово: $SEED_DIR"

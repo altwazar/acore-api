@@ -16,7 +16,7 @@
 | `03-guild.sql` | 21 | `acore_characters.guild` |
 | `04-guild-rank.sql` | 105 | `acore_characters.guild_rank` |
 | `05-guild-member.sql` | 48 | `acore_characters.guild_member` |
-| `06-character-talent.sql` | 978 | `acore_characters.character_talent` |
+| `06-character-talent.sql` | 985 | `acore_characters.character_talent` |
 | `07-character-achievement.sql` | 1351 | `acore_characters.character_achievement` |
 | `08-character-skills.sql` | 1926 | `acore_characters.character_skills` |
 | `09-character-arena-stats.sql` | 28 | `acore_characters.character_arena_stats` |
@@ -24,7 +24,7 @@
 | `11-arena-team-member.sql` | 23 | `acore_characters.arena_team_member` |
 | `12-playerbots-bot-type.sql` | 36 | `acore_playerbots.playerbots_account_type` |
 | `13-aowow-achievement.sql` | 78 | `aowow.aowow_achievement` |
-| `14-aowow-talent.sql` | 501 | `aowow.aowow_talents` |
+| `14-aowow-talent.sql` | 504 | `aowow.aowow_talents` |
 
 Порядок важен из-за отсылочных полей: сначала `account` и `guild`, затем `characters`, справочники
 `aowow`, строки персонажа, арена и бот-типы. Имена таблиц в файлах указаны полностью, вместе со
@@ -47,8 +47,13 @@
 - **ранги**: у всех 21 гильдий взяты все их строки `guild_rank` (105 строк), в членствах
   встречаются `rank` 0..4, и каждая строка `guild_member` находит себе `guild_rank` той же
   гильдии; у каждого `guild.leaderguid` персонаж тоже в выборке;
-- **наличие и отсутствие талантов**: 978 строк `character_talent` у 50 персонажей, у 8 строк нет
-  вовсе (15, 150, 328, 506, 2501..2505) — как на боевой базе у низкоуровневых;
+- **наличие и отсутствие талантов**: 985 строк `character_talent` у 50 персонажей, у 8 строк нет
+  вовсе (15, 150, 328, 506, 2501..2505) — как на боевой базе у низкоуровневых. Семь строк у
+  2507 помечены в файле как синтетические: на боевой базе у всех `specMask = 1` (одна сборка),
+  а карточка считает очки по битам TAB_1 = 1 и TAB_2 = 2, поэтому вторая сборка и общий талант
+  (`specMask = 3`) возможны только здесь. Из-за них у 2507 28 очков первой сборки и 13 второй
+  вместо 22 по правилу уровня — это форма данных, а не билд персонажа
+  (`discovery/endpoint/api/v1/characters/10-talent-points.sql`);
 - **ачивки и их отсутствие**: 1351 строка `character_achievement` у 55 персонажей, у 3 строк нет
   (2501 Auction, 2503 Testlure, 2505 Lurleen); каждый id ачивки находит строку
   `aowow_achievement` — из неё карточка берёт очки;
