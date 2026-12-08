@@ -67,8 +67,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
           "expiresAt":"2026-12-08T12:00:00Z",
           "account":{"id":9001,"username":"TESTUSER","gmlevel":0,"gmlevelName":"Player",
                      "isBot":false,"locale":"enUS","expansion":2,
-                     "expansionName":"WrathOfTheLichKing","joinDate":"2026-01-05T12:00:00Z",
-                     "lastLoginDate":"2026-05-01T11:42:36Z","timePlayedSeconds":3600}}}
+                     "expansionName":"WrathOfTheLichKing"}}}
 ```
 
 - `400` — тело не JSON, или `username`/`password` пустые, или имя длиннее 32 символов
@@ -87,7 +86,8 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
 
 ### `GET /api/v1/auth/me`
 
-Карточка аккаунта, названного токеном (`data` = тот же блок `account`). Строка читается
+Карточка аккаунта, названного токеном (`data` = тот же блок `account`, но прочитанный
+целиком: у входа нет `joinDate`, `lastLoginDate` и `timePlayedSeconds`). Строка читается
 заново, поэтому изменённые `gmlevel` и локаль видны без нового входа. Если аккаунт удалили,
 подпись токена всё ещё верна, но ответ — 401: нужен новый вход.
 

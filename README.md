@@ -2,17 +2,31 @@
 
 REST API поверх баз WotLK-сервера на [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk).
 
-Проект на этапе 5: репозиторий, конфигурация, HTTP-сервер, доступ к MySQL, служебные
-`GET /healthz` / `GET /readyz` и список персонажей `GET /api/v1/characters` с пагинацией,
-фильтрами (`guildId`, `guildName`, `name`, `race`, `class`, `gender`, `isBot`), сортировкой и
-параметром `locale`. Контракт — `openapi.yaml` и `docs/api.md`; источники данных полей,
-SQL и фикстуры — `discovery/endpoint/api/v1/characters/` и `testdata/seed/`.
+Реализовано:
+
+- служебные `GET /healthz` и `GET /readyz`;
+- список персонажей `GET /api/v1/characters` — пагинация, фильтры (`guildId`, `guildName`,
+  `name`, `race`, `class`, `gender`, `isBot`), сортировка, параметр `locale`;
+- карточка персонажа `GET /api/v1/characters/{id}` и `GET /api/v1/characters/by-name/{name}` —
+  дата создания и последний вход, деньги и PvP-счётчики, ачивки, гильдия, арена, скиллы,
+  очки талантов по веткам и сборкам, бот-флаги;
+- вход игровым аккаунтом `POST /api/v1/auth/token` (пароль проверяется пересчётом
+  SRP6-верификатора) и карточка аккаунта владельца токена `GET /api/v1/auth/me`;
+- справочники для фронта `GET /api/v1/catalog/{races,classes,genders}` (словари) и
+  `GET /api/v1/catalog/guilds` (каталог гильдий из `acore_characters.guild`).
+
+Кроме служебных маршрутов, справочников и самого входа всё требует
+`Authorization: Bearer <token>`; токен выдаёт вход и живёт он короткое время
+(`API_AUTH_TOKEN_TTL`).
+
+Контракт — `openapi.yaml` и `docs/api.md`; источники данных полей, SQL-доказательства,
+планы запросов и фикстуры — `discovery/endpoint/api/v1/{characters,auth}/` и `testdata/seed/`.
 
 ## Запуск
 
 ```sh
 make testdb              # MySQL 8.4 test database in podman (127.0.0.1:3307)
-cp .env.example .env     # listen address and database access
+cp .env.example .env     # listen address, database access, API_AUTH_SECRET
 make run                 # go run ./cmd/api
 ```
 
@@ -20,18 +34,35 @@ make run                 # go run ./cmd/api
 стартует — доступ к базе обязателен. Локальная тест-БД из `make testdb` подходит под
 значения из `.env.example` (`acore` / `acore`, порт 3307).
 
+Авторизация включена по умолчанию, поэтому в `.env` нужен ещё и `API_AUTH_SECRET` — ключ,
+которым подписываются токены; без него API падает на старте с подсказкой
+(`openssl rand -base64 32`). Локально авторизацию можно выключить целиком:
+`API_AUTH_ENABLED=false`.
+
 Ответ сервиса:
 
 ```sh
 curl http://127.0.0.1:8080/healthz   # {"status":"ok"} — the process is alive, the database is not checked
 curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs":1}} — the database answers
-curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
+
+# вход: фикстуры testdata/seed (TESTUSER / passuser, TESTGM / passgm)
+curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"TESTUSER","password":"passuser"}'
+
+curl -H "Authorization: Bearer $TOKEN" \
+     'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
 ```
 
 `/readyz` каждый раз делает `PING` базе и отвечает 503 в `application/problem+json`, если
 база не отвечает; процесс при этом остаётся запущенным. На старте API дополнительно
 проверяет наличие всех пяти канонических схем и падает с внятной ошибкой, если какой-то
 нет или сервер недоступен.
+
+Ошибки защищённых маршрутов — 401 в `problem+json` с `WWW-Authenticate: Bearer`
+(`error="invalid_request"` без токена, `error="invalid_token"` с непринятым); вход отвечает
+401 на неверную пару имя/пароль, 403 на блокировку и баны, 429 с `Retry-After` на превышение
+нормы попыток.
 
 Проверка контракта против запущенного API:
 
@@ -42,9 +73,10 @@ curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
 ## Конфигурация
 
 Настройки читаются из `.env` и переменных окружения, флаги имеют приоритет над ними:
-флаг > переменная окружения > `.env` > значение по умолчанию. Секреты (`DB_PASSWORD`)
-живут только в `.env`, он в `.gitignore`; образец — `.env.example`. Пароль не является
-флагом командной строки и не попадает в логи и сообщения об ошибках.
+флаг > переменная окружения > `.env` > значение по умолчанию. Секреты (`DB_PASSWORD`,
+`API_AUTH_SECRET`) живут только в `.env`, он в `.gitignore`; образец — `.env.example`.
+Ни пароль базы, ни ключ подписи не являются флагами командной строки и не попадают в логи
+и сообщения об ошибках.
 
 | Флаг | Переменная | Умолчание | Назначение |
 | --- | --- | --- | --- |
@@ -59,6 +91,13 @@ curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
 | — | `API_LOG_FORMAT` | `text` | формат access-лога: `text` или `json` |
 | — | `API_DEV` | `false` | отладочные логи gin и debug-уровень |
 | — | `API_DEFAULT_LOCALE` | `enUS` | значение `?locale=` по умолчанию |
+| — | `API_TRUSTED_PROXIES` | — | адреса прокси, чьему `X-Forwarded-For` верим (IP и CIDRs); без них адрес клиента — соединение целиком |
+| — | `API_AUTH_ENABLED` | `true` | требовать Bearer-токен на всех маршрутах, кроме публичных |
+| — | `API_AUTH_SECRET` | — | ключ HS256 для подписи токенов, ≥32 байт; обязателен при включённой авторизации |
+| — | `API_AUTH_TOKEN_TTL` | `1h` | срок жизни токена (от `1m` до `24h`), отозвать раньше нельзя |
+| — | `API_AUTH_ISSUER` | `acore-api` | издатель в токене, требуется при проверке |
+| — | `API_AUTH_REALM_ID` | `-1` | RealmId строки `account_access`, `-1` — любой realm |
+| — | `API_AUTH_LOGIN_RATE` | `10-M` | норма попыток входа на адрес и на имя («лимит-период»: `S`, `M`, `H`, `D`) |
 
 `--help` печатает это же описание с примерами прямо из бинарника.
 
@@ -87,12 +126,15 @@ AzerothCore), адрес `127.0.0.1:3307`, том `acore-api-testdb-data-3307`. 
 данных; при повторных `make testdb` она не трогается, сиды переживают перезапуск.
 
 Фикстуры `testdata/seed/*.sql` — минимальная выборка из боевой базы, достаточная для полей и
-фильтров списка персонажей и для карточки (40 аккаунтов, 58 персонажей, 21 гильдия, 105 рангов,
-48 членств, 985 талантов, из них 7 синтетических — вторая сборка у 2507, из-за которой его
-строка `characters` выгружена с `talentGroupsCount = 2` и `activeTalentGroup = 1`). Получает их
-`make seed-gen` из `testdata/seed/manifest.tsv` (тот же исследовательский доступ, пароль из
-окружения); правила покрытия и отсутствие секретов —
-в `testdata/seed/README.md`, проверка — `discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`.
+фильтров списка персонажей и для карточки (40 аккаунтов, 58 персонажей из них 51 бот,
+21 гильдия, 105 рангов, 48 членств, 985 талантов, из них 7 синтетических — вторая сборка у
+2507, из-за которой его строка `characters` выгружена с `talentGroupsCount = 2` и
+`activeTalentGroup = 1`). Получает их `make seed-gen` из `testdata/seed/manifest.tsv` (тот же
+исследовательский доступ, пароль из окружения); правила покрытия и отсутствие секретов —
+в `testdata/seed/README.md`, проверка —
+`discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`. Аккаунты для входа
+(`testdata/seed/15-account-auth.sql`) написаны руками: SRP6-пары вычислены для фикстур, и
+`make seed-gen` их не трогает.
 
 ## Структура тест-БД и эталонный слепок
 
@@ -117,7 +159,7 @@ make verify-schema   # сверка тест-БД с боевой: diff DDL + fi
 | --- | --- |
 | `make run` | запуск API (`go run ./cmd/api`) |
 | `make build` | сборка в `bin/api`, версия прошивается через `-ldflags` |
-| `make vet`, `make lint` | `go vet` + проверка `gofmt -l` |
+| `make vet`, `make lint` | `go vet` + `gofmt -l` + `go mod tidy -diff` (прямые импорты должны быть в direct-блоке) |
 | `make test` | тесты, внешних зависимостей не требует |
 | `make test-integration` | тесты против тест-БД (`make testdb`), переменные `TEST_DB_*` |
 | `make fmt` | `gofmt -w .` |
@@ -133,19 +175,31 @@ make verify-schema   # сверка тест-БД с боевой: diff DDL + fi
 
 ```
 cmd/api/main.go                  wire: флаги -> конфигурация -> база -> httpx
-cmd/api/app.go                   команда urfave/cli, подключение пула и остановка по сигналу
+cmd/api/app.go                   команда urfave/cli, подключение пула, allowlist публичных
+                                 маршрутов и остановка по сигналу
 internal/config/                 флаги + .env + переменные окружения, валидация, DSN
-internal/catalog/                enum-словари: расы и фракции, классы, полу, локали
+                                 (http.go, db.go, auth.go), канонические имена схем
+internal/catalog/                enum-словари: расы и фракции, классы, пол, локали, gmlevel,
+                                 expansion, типы ботов, арена-брекеты, скилл-лайны и ветки
+                                 талантов (последние два собраны из aowow-справочников)
+internal/catalogapi/             HTTP-слой словарей: /api/v1/catalog/{races,classes,genders}
 internal/platform/db/            пул MySQL, ping, проверка наличия пяти схем
 internal/platform/httpx/         движок gin, access-лог в slog, /healthz, /readyz,
                                  envelope {"data","meta"}, пагинация/сортировка/локаль,
                                  ошибки RFC 9457, остановка сервера
-internal/characters/             GET /api/v1/characters: handler -> service -> repository
-db/queries/characters/           SQL для sqlc (17 запросов: счётчик и страницы по сорту)
-db/gen/characters/               сгенерированный sqlc-код
+internal/characters/             GET /api/v1/characters и карточка: handler -> service -> repository
+internal/auth/                   srp6.go token.go repository.go service.go dto.go handler.go
+                                 middleware.go limiter.go: вход, токены, публичные маршруты
+internal/guilds/                 GET /api/v1/catalog/guilds (читает guild, это не словарь)
+db/queries/characters/           SQL для sqlc: список (17 запросов: счётчик и страницы по сорту)
+                                 и карточка (7)
+db/queries/auth/                 строки аккаунта, банов и grants для входа и /auth/me (4)
+db/queries/guilds/               список гильдий (1)
+db/gen/                          сгенерированный sqlc-код (characters, auth, guilds)
 db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
+db/sqlc/                         подмножество слепка для парсера sqlc (не в git)
 testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
-testdata/seed/                   фикстуры тест-БД (51 персонаж, 21 гильдия) + manifest.tsv
+testdata/seed/                   фикстуры тест-БД (58 персонажей, 21 гильдия) + manifest.tsv
 scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
 scripts/seed.sh                  загрузка фикстур в тест-БД
 scripts/make-seed.sh             выгрузка фикстур из боевой БД (без секретов и хэшей)
@@ -158,9 +212,11 @@ examples/curl.sh                 проверка контракта проти�
 sqlc.yaml                        конфигурация sqlc
 ```
 
-Каталог enum-справочников (`internal/catalog`) и первая фича (`internal/characters`)
-подключены; конвенции API (envelope ответов, RFC 9457 для ошибок, пагинация, локали)
-закреплены в `AGENTS.md`.
+Словари (`internal/catalog`), первая фича (`internal/characters`), карточка персонажа,
+авторизация (`internal/auth`) и каталог гильдий (`internal/guilds`) подключены; конвенции API
+(envelope ответов, RFC 9457 для ошибок, пагинация, локали, allowlist публичных маршрутов)
+закреплены в `AGENTS.md`. Следующие фичи (квесты, арена как отдельный endpoint, individual
+progression) заводятся своим пакетом в `internal/` с теми же слоями.
 
 ## Тесты
 
@@ -169,15 +225,21 @@ make test               # unit and smoke tests, no external dependencies
 make testdb && make test-integration
 ```
 
-Покрыто: разрешение настроек из `.env`/окружения/флагов (включая `API_DEFAULT_LOCALE`),
-сборка DSN и обязательные переменные; ответы `/healthz` и `/readyz` (в том числе 503 и
-таймаут проверки); формат ошибок RFC 9457 на 404, 405 и после паники; envelope
-`{"data","meta"}`, пагинация, allowlist сортировки и локалей; словари `internal/catalog`
-по измерениям discovery; параметры списка персонажей (диапазоны id, три состояния
-`isBot`), регистронезависимый поиск по имени (`?name=`: обрезка, пустой термин как 400,
-`%` и `_` как обычные символы термина) и сборка карточки с фиктивной репозиторием; JSON-контракт handler-а (отсутствует
-`guild` у безгильдийных, 400 до обращения к базе, 500 без подробностей). Интеграционные
-тесты `internal/platform/db` и `internal/characters` проверяют подключение к MySQL 8.4
-с пятью схемами и список персонажей на сидах тест-БД (51 строка, фильтры, поиск по имени
-включая экранирование джокеров, пагинация, каждый вариант сортировки) — без `TEST_DB_HOST`
-они пропускаются.
+Покрыто: разрешение настроек из `.env`/окружения/флагов (включая `API_DEFAULT_LOCALE`,
+`API_AUTH_*` и `API_TRUSTED_PROXIES`), сборка DSN и обязательные переменные; ответы
+`/healthz` и `/readyz` (в том числе 503 и таймаут проверки); формат ошибок RFC 9457 на 404,
+405 и после паники; envelope `{"data","meta"}`, пагинация, allowlist сортировки и локалей;
+словари `internal/catalog` по измерениям discovery; параметры списка персонажей (диапазоны id,
+три состояния `isBot`, игнорирование неизвестных параметров), регистронезависимый поиск по
+имени (`?name=`: обрезка, пустой термин как 400, `%` и `_` как обычные символы термина),
+сборка карточки с фиктивной репозиторием и её блоки (арена, ачивки, скиллы, таланты по
+сборкам); JSON-контракт handler-а (отсутствует `guild` у безгильдийных, 400 до обращения к
+базе, 500 без подробностей); авторизация — SRP6 на векторах и на реальных верификаторах
+фикстур, подписи и проверка токенов (чужой ключ, чужой издатель, подмена алгоритма, срок),
+норма попыток входа и `Retry-After`, allowlist публичных маршрутов (в том числе путь с `..`,
+который вылезает из публичного префикса), ответы 401/403/429 маршрута входа.
+Интеграционные тесты `internal/platform/db`, `internal/characters`, `internal/auth` и
+`internal/guilds` проверяют подключение к MySQL 8.4 с пятью схемами, список персонажей на
+сидах тест-БД (58 строк, фильтры, поиск по имени включая экранирование джокеров, пагинация,
+каждый вариант сортировки), карточку целиком, строки аккаунта и банов и каталог гильдий —
+без `TEST_DB_HOST` они пропускаются.

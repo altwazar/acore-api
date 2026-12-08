@@ -133,6 +133,24 @@ func TestHandlerSearchWildcardsAreTheTerm(t *testing.T) {
 	assert.Equal(t, "%", *repo.lastF.GuildName, "the guild search term travels the same way")
 }
 
+// A query parameter the route does not know is not an error: the answer stays filtered by the
+// parameters it does know. A typo in a filter name must not break a client, and a filter may
+// appear later without breaking an older client (the same rule the allowlist of filters is
+// built on, stated in the intro of openapi.yaml).
+func TestHandlerUnknownParameterIsIgnored(t *testing.T) {
+	repo := &fakeRepository{total: 0}
+	w := getRoute(handlerRouter(repo, "enUS"), "/api/v1/characters?id=abc&filter=name&sort=level&page=2")
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var meta httpx.ListMeta
+	require.NoError(t, json.Unmarshal(decodeBody(t, w)["meta"], &meta))
+	assert.Equal(t, 2, meta.Page, "the known page= is applied")
+	assert.Equal(t, "level", meta.Sort, "the known sort= is applied")
+
+	assert.Nil(t, repo.lastF.Name, "id= is neither the name filter nor an error")
+	assert.Nil(t, repo.lastF.Class, "and the other filters stay unset")
+}
+
 func TestHandlerDefaultLocale(t *testing.T) {
 	repo := &fakeRepository{total: 0}
 	w := getRoute(handlerRouter(repo, "ruRU"), "/api/v1/characters")

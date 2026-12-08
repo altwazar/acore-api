@@ -30,7 +30,7 @@ internal/config/             .env + валидация (http.go, db.go, auth.go)
 internal/platform/db/        пул go-sql-driver, ping, проверка наличия 5 схем, таймауты
 internal/platform/httpx/     gin engine, middleware, envelope, problem+json, пагинация, locale, фильтры
 internal/catalog/            enum-словари (перечень отсутствующих полей - "Known data gaps" в openapi.yaml)
-                             + кэш справочников из aowow
+                             + справочники, собранные из aowow (скилл-лайны, ветки талантов)
 internal/catalogapi/         HTTP-слой словарей internal/catalog: /api/v1/catalog/{races,classes,genders}
 internal/characters/         handler.go service.go repository.go dto.go *_test.go
 internal/auth/               srp6.go token.go repository.go service.go dto.go handler.go middleware.go limiter.go
@@ -71,7 +71,7 @@ timestamp-дефолты съедут).
 
 ## Конвенции API
 
-- Успешный ответ: `{"data": ..., "meta": {...}}`; у списков `meta` = `{page, perPage, total, locale, sort}`.
+- Успешный ответ: `{"data": ..., "meta": {...}}`; у списков `meta` = `{page, perPage, total, locale, sort, order}`.
 - Ошибки: RFC 9457, `application/problem+json` (`type`, `title`, `status`, `detail`, `instance`).
   `detail` и `error_description` в `WWW-Authenticate` - на английском, это читает клиент API.
 - Авторизация: Bearer-токен на всех маршрутах, кроме `GET /healthz`, `GET /readyz`, `/api/v1/catalog/*`
@@ -81,8 +81,9 @@ timestamp-дефолты съедут).
 - Пагинация: `?page=` (с 1) + `?perPage=` (макс 100) + `total` в ответе.
 - Ключи JSON и имена query-параметров - lowerCamelCase (`guildId`, `itemEntry`, `?minLevel=80`).
 - Даты/timestamps - RFC3339 UTC (`creation_date`/`logout_time` - unix, `0` -> `null`; `0000-00-00` -> `null`).
-- Локаль: параметр `?locale=`, дефолт из `API_DEFAULT_LOCALE` (`enUS`); allowlist `deDE esES esMX frFR koKR ruRU zhCN zhTW`
-  (список подтверждён в `acore_*` таблицах `*_locale`, см. `discovery/endpoint/api/v1/characters/08-dictionaries.sql`).
+- Локаль: параметр `?locale=`, дефолт из `API_DEFAULT_LOCALE` (`enUS`); allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`
+  (`internal/catalog.Locales`, список подтверждён в `acore_*` таблицах `*_locale`, см.
+  `discovery/endpoint/api/v1/characters/08-dictionaries.sql`).
   Для `enUS` - базовые колонки `acore_*`, для остальных - только таблицы `*_locale`, без fallback на `aowow`.
 - Списочные фильтры - только явно разрешённые (allowlist) поля, никаких «любая колонка».
   Неизвестный query-параметр не ошибка: он игнорируется, ответ остаётся отфильтрованным по известным
