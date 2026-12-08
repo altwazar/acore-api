@@ -12,33 +12,41 @@ API затем будет использован во фронтэнде и дл
 
 go1.27, gin v1.12.0, sqlc v1.31.1 (dev-зависимость, `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1`),
 `github.com/go-sql-driver/mysql` v1.11.0, `github.com/stretchr/testify` v1.12.1 (тесты),
-`github.com/joho/godotenv` v1.5.1 (чтение .env), `github.com/ulule/limiter/v3` v3.11.2 (лимиты по IP),
-`github.com/gin-contrib/requestid` v1.0.10, `github.com/gin-contrib/cors` v1.7.11, `log/slog` из стдиба (access-лог).
-`https://github.com/urfave/cli` v3.14.0 (для cli)
+`github.com/joho/godotenv` v1.5.1 (чтение .env), `github.com/ulule/limiter/v3` v3.11.2 (лимиты попыток входа),
+`github.com/golang-jwt/jwt/v5` v5.4.0 (подпись и проверка Bearer-токенов, HS256), `log/slog` из стдиба (access-лог).
+`github.com/urfave/cli/v3` v3.14.0 (для cli)
 
-Другие библиотеки не добавлять без явного обсуждения.
+Другие библиотеки не добавлять без явного обсуждения. Прямые импорты должны быть в direct-блоке
+go.mod - `make lint` проверяет это через `go mod tidy -diff`.
+
+CORS и request-id сервис не реализует (ни middleware, ни зависимостей): по текущему решению это делает
+то, что стоит перед API. В код не добавлять.
 
 ## Структура и слои
 
 ```
-cmd/api/{main.go,app.go}    wire: config -> db -> catalog -> handlers -> gin
-internal/config/             .env + валидация, канонические имена схем
+cmd/api/{main.go,app.go}    wire: config -> db -> auth -> catalog -> handlers -> gin
+internal/config/             .env + валидация (http.go, db.go, auth.go), канонические имена схем
 internal/platform/db/        пул go-sql-driver, ping, проверка наличия 5 схем, таймауты
 internal/platform/httpx/     gin engine, middleware, envelope, problem+json, пагинация, locale, фильтры
-internal/catalog/            enum-словари (discovery/gaps.md §5) + кэш справочников из aowow
+internal/catalog/            enum-словари (перечень отсутствующих полей - "Known data gaps" в openapi.yaml)
+                             + кэш справочников из aowow
+internal/catalogapi/         HTTP-слой словарей internal/catalog: /api/v1/catalog/{races,classes,genders}
 internal/characters/         handler.go service.go repository.go dto.go *_test.go
 internal/auth/               srp6.go token.go repository.go service.go dto.go handler.go middleware.go limiter.go
-internal/{guilds,arena,talents,equipment,quests,achievements,progression}/
-db/queries/*.sql             SQL для sqlc
+internal/guilds/             справочник гильдий /api/v1/catalog/guilds (читает guild, это не словарь)
+db/queries/<feature>/*.sql   SQL для sqlc (auth/, characters/, guilds/)
 db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры боевой БД (см. ниже), не править руками
-db/gen/                      сгенерированный sqlc-код
+db/gen/<feature>/            сгенерированный sqlc-код
 db/sqlc/                     подмножество db/schema для парсера sqlc (scripts/gen-sqlc-schema.sh, в git не коммитится)
 openapi.yaml  docs/api.md  examples/curl.sh
-scripts/{dump,prep,verify}-schema.sh  scripts/{testdb.sh,seed.sh}  testdata/{init,seed}/*.sql
+scripts/{dump,prep,verify}-schema.sh  scripts/{testdb.sh,seed.sh,make-seed.sh}  testdata/{init,seed}/*.sql
 Makefile  sqlc.yaml
 ```
 
 Пакеты по фичам, слои внутри фичи: `handler -> service -> repository (интерфейс) -> db/gen`.
+Новая фича (арена, таланты, снаряжение, квесты, ачивки, individual progression) заводится своим
+пакетом в `internal/` с теми же слоями и своим каталогом в `db/queries/` и `discovery/endpoint/`.
 
 ## Структура БД: db/schema заморожен
 
@@ -65,6 +73,7 @@ timestamp-дефолты съедут).
 
 - Успешный ответ: `{"data": ..., "meta": {...}}`; у списков `meta` = `{page, perPage, total, locale, sort}`.
 - Ошибки: RFC 9457, `application/problem+json` (`type`, `title`, `status`, `detail`, `instance`).
+  `detail` и `error_description` в `WWW-Authenticate` - на английском, это читает клиент API.
 - Авторизация: Bearer-токен на всех маршрутах, кроме `GET /healthz`, `GET /readyz`, `/api/v1/catalog/*`
   и `POST /api/v1/auth/token` (аккаунты `acore_auth`, пароль проверяется пересчётом SRP6-верификатора).
   Allowlist публичных путей - `publicRoutes()` в `cmd/api/app.go`: новый эндпоинт закрыт, пока его
@@ -73,13 +82,14 @@ timestamp-дефолты съедут).
 - Ключи JSON и имена query-параметров - lowerCamelCase (`guildId`, `itemEntry`, `?minLevel=80`).
 - Даты/timestamps - RFC3339 UTC (`creation_date`/`logout_time` - unix, `0` -> `null`; `0000-00-00` -> `null`).
 - Локаль: параметр `?locale=`, дефолт из `API_DEFAULT_LOCALE` (`enUS`); allowlist `deDE esES esMX frFR koKR ruRU zhCN zhTW`
-  (список подтверждён в `acore_*` таблицах `*_locale`, см. `discovery/README.md`).
+  (список подтверждён в `acore_*` таблицах `*_locale`, см. `discovery/endpoint/api/v1/characters/08-dictionaries.sql`).
   Для `enUS` - базовые колонки `acore_*`, для остальных - только таблицы `*_locale`, без fallback на `aowow`.
 - Списочные фильтры - только явно разрешённые (allowlist) поля, никаких «любая колонка».
-  Боты: `?isBot=all|true|false` (дефолт `all`), правило бота - `acore_auth.account.username LIKE 'rndbot%'`,
-  в карточке персонажа поле `isBot`.
+  Неизвестный query-параметр не ошибка: он игнорируется, ответ остаётся отфильтрованным по известным
+  (опечатка в имени фильтра не должна ломать клиент). Боты: `?isBot=all|true|false` (дефолт `all`),
+  правило бота - `acore_auth.account.username LIKE 'rndbot%'`, в карточке персонажа поле `isBot`.
 - Поля, которых нет в БД (дата сдачи квеста, история боёв арены, банк гильдии, трансмог, рейдовые логи) -
-  в ответах отсутствуют вовсе, а не `null`; перечень - `discovery/gaps.md` и раздел "Known data gaps" в `openapi.yaml`.
+  в ответах отсутствуют вовсе, а не `null`; перечень - раздел "Known data gaps" в `openapi.yaml`.
 - Справочники/enum-ы (`race`, `class`, слоты инвентаря, категории ачивок, состояние individual progression) -
   словари в `internal/catalog`, в ответ отдавать код из БД и человекочитаемый ключ (`race: 4`, `raceName: "NightElf"`).
 - JSON-колонки БД (`*_settings`, `equipmentCache` и т.п.) разбирать в Go, наружу отдавать нормализованные структуры.
@@ -87,12 +97,14 @@ timestamp-дефолты съедут).
 ## Команды
 
 - `make run` - запуск API (нужен `.env`), `make build` - сборка в `bin/`.
-- `make vet`, `make lint` (go vet + gofmt -l проверка), `make test` (юниты), `make test-integration` (нужен `TEST_DB_HOST`).
+- `make vet`, `make lint` (go vet + `gofmt -l` + `go mod tidy -diff`), `make fmt` (gofmt -w),
+  `make test` (юниты), `make test-integration` (нужен `TEST_DB_HOST`).
 - `make testdb` - поднять тест-БД в podman (контейнер `acore-api-testdb`, mysql:8.4, `127.0.0.1:3307`,
   пользователь `acore`/`acore` только SELECT). На свежий том схемы из `testdata/init/` + структура из
   `db/schema/` (693 таблиц); при повторных запусках структура и сиды не трогаются.
   `make testdb-down` / `testdb-reset` - остановить / удалить вместе с томом, `make testdb-logs` - журнал,
-  `./scripts/testdb.sh exec` - mysql-шелл. `make seed` - залить сиды из `testdata/seed/`.
+  `./scripts/testdb.sh exec` - mysql-шелл. `make seed` - залить сиды из `testdata/seed/`,
+  `make seed-gen` - перегенерировать их из боевой БД (`RESEARCH_DB_*`, пароль только из окружения).
 - Структура БД: `make dump-schema` (сырой дамп боевой в `discovery/schema/`, переменные `RESEARCH_DB_*`
   из окружения), `make schema` (нормализация в `db/schema/`), `make verify-schema` (сверка тест-БД с боевой,
   расхождений быть не должно). `db/schema` заморожен - см. раздел "Структура БД".
@@ -112,5 +124,13 @@ CI нет, всё локально через Makefile.
 Комментарии должны быть на английском языке - в Go, shell-скриптах, Makefile, SQL,
 `.gitignore` и `.env.example`.
 
-Вывод наружу (тексты `--help`, сообщения об ошибках, логи, сообщения скриптов) - по-русски,
-на английский он не переводится.
+Язык вывода наружу определяется тем, кто его читает:
+
+- Клиент API - по-английски: `detail` в `problem+json`, `error_description` в
+  `WWW-Authenticate`, тексты `ParsePagination`/`ParseSort`/`ParseLocale` и других ошибок
+  валидации, которые handler отдаёт в `detail`. `title` - стандартные reason-фразы HTTP.
+- Процесс и разработчик - по-русски, на английский не переводится: тексты `--help` и флагов
+  cli, ошибки запуска и настройки, логи slog, сообщения shell-скриптов и Makefile,
+  assert-тексты testify и skip-сообщения тестов.
+- Документация (README, docs/api.md, discovery/, testdata/seed/README.md) - по-русски;
+  описания в `openapi.yaml` тоже, а примеры ответов - в том языке, который отвечает сервер.
