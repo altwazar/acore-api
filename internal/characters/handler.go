@@ -43,7 +43,7 @@ func (h *Handler) Register(r gin.IRouter) {
 func (h *Handler) list(c *gin.Context) {
 	query, err := ParseQuery(c.Request.URL.Query(), h.defaultLocale)
 	if err != nil {
-		// The parse errors are written for the client: a Russian sentence naming the
+		// The parse errors are written for the client: an English sentence naming the
 		// parameter and the accepted values, safe to show as the problem detail.
 		httpx.AbortProblem(c, http.StatusBadRequest, "", err.Error())
 		return
@@ -54,7 +54,7 @@ func (h *Handler) list(c *gin.Context) {
 		// The database error goes to the log only; the client learns that the list
 		// is temporarily unavailable, nothing about the query or the schema.
 		h.logger.Error("список персонажей", slog.Any("ошибка", err))
-		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Список персонажей недоступен, попробуйте позже")
+		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The character list is unavailable, try again later")
 		return
 	}
 
@@ -70,7 +70,7 @@ func (h *Handler) detail(c *gin.Context) {
 	}
 	card, found, err := h.service.GetByID(c.Request.Context(), id)
 	h.writeCard(c, "карточка персонажа", fmt.Sprintf("id=%d", id),
-		fmt.Sprintf("Персонаж с идентификатором %d не найден", id), card, found, err)
+		fmt.Sprintf("Character with id %d not found", id), card, found, err)
 }
 
 // byName answers GET /api/v1/characters/by-name/{name}. The name is matched whole and
@@ -83,7 +83,7 @@ func (h *Handler) byName(c *gin.Context) {
 	}
 	card, found, err := h.service.GetByName(c.Request.Context(), name)
 	h.writeCard(c, "карточка персонажа по имени", fmt.Sprintf("name=%s", name),
-		fmt.Sprintf("Персонаж с именем %s не найден", name), card, found, err)
+		fmt.Sprintf("Character named %s not found", name), card, found, err)
 }
 
 // writeCard is the answer of both card routes: 500 when the database failed, 404 when
@@ -96,7 +96,7 @@ func (h *Handler) byName(c *gin.Context) {
 func (h *Handler) writeCard(c *gin.Context, logWhat, subject, notFound string, card *Detail, found bool, err error) {
 	if err != nil {
 		h.logger.Error(logWhat, slog.String("запрос", subject), slog.Any("ошибка", err))
-		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Карточка персонажа недоступна, попробуйте позже")
+		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The character card is unavailable, try again later")
 		return
 	}
 	if !found {

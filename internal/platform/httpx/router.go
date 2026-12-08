@@ -41,9 +41,9 @@ func NewRouter(o Options) *gin.Engine {
 	engine.HandleMethodNotAllowed = true
 	// Unknown paths and methods answer in the same format as the API errors of the
 	// handlers, so a client parses one kind of body for every failure.
-	engine.NoRoute(func(c *gin.Context) { AbortProblem(c, http.StatusNotFound, "", "Такого маршрута нет") })
+	engine.NoRoute(func(c *gin.Context) { AbortProblem(c, http.StatusNotFound, "", "No such route") })
 	engine.NoMethod(func(c *gin.Context) {
-		AbortProblem(c, http.StatusMethodNotAllowed, "", fmt.Sprintf("Метод %s для этого маршрута не поддерживается", c.Request.Method))
+		AbortProblem(c, http.StatusMethodNotAllowed, "", fmt.Sprintf("Method %s is not supported for this route", c.Request.Method))
 	})
 	// X-Forwarded-For is believed only for the addresses named by API_TRUSTED_PROXIES; an
 	// empty list is gin's "trust none", which is also what nil means here.
@@ -90,7 +90,7 @@ func RecoverToLog(l *slog.Logger) gin.HandlerFunc {
 					slog.Any("panic", rec),
 					slog.String("stack", string(debug.Stack())),
 				)
-				AbortProblem(c, http.StatusInternalServerError, "", "Внутренняя ошибка сервиса")
+				AbortProblem(c, http.StatusInternalServerError, "", "Internal server error")
 			}
 		}()
 		c.Next()

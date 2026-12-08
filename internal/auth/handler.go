@@ -59,7 +59,7 @@ func (h *Handler) token(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		// The decoder's own text names Go types and JSON paths; the client gets the shape
 		// it should have sent instead.
-		httpx.AbortProblem(c, http.StatusBadRequest, "", `нужен JSON вида {"username": "...", "password": "..."}`)
+		httpx.AbortProblem(c, http.StatusBadRequest, "", `a JSON body shaped {"username": "...", "password": "..."}`)
 		return
 	}
 
@@ -68,13 +68,13 @@ func (h *Handler) token(c *gin.Context) {
 	// code's.
 	req.Username = strings.TrimSpace(req.Username)
 	if req.Username == "" || req.Password == "" {
-		httpx.AbortProblem(c, http.StatusBadRequest, "", "Заполните username и password")
+		httpx.AbortProblem(c, http.StatusBadRequest, "", "Both username and password are required")
 		return
 	}
 	// account.username is varchar(32); a longer name cannot exist, and refusing it here
 	// keeps a scanner from feeding long strings into the hash.
 	if len(req.Username) > 32 {
-		httpx.AbortProblem(c, http.StatusBadRequest, "", "Имя аккаунта не длиннее 32 символов")
+		httpx.AbortProblem(c, http.StatusBadRequest, "", "An account name is at most 32 characters")
 		return
 	}
 
@@ -91,7 +91,7 @@ func (h *Handler) token(c *gin.Context) {
 				slog.String("addr", address),
 				slog.Duration("retryAfter", retryAfter),
 			)
-			httpx.AbortTooManyRequests(c, retryAfter, "Слишком много попыток входа, попробуйте позже")
+			httpx.AbortTooManyRequests(c, retryAfter, "Too many sign-in attempts, try again later")
 			return
 		}
 	}
@@ -121,7 +121,7 @@ func (h *Handler) token(c *gin.Context) {
 // loginChallenge is the WWW-Authenticate of this route's 401. RFC 7235 asks a 401 to name how
 // to authenticate, and here the credential is the game account's name and password, not a
 // token: the token challenge of the other routes would ask for a header this route never reads.
-const loginChallenge = `Bearer error="invalid_request", error_description="нужны верные username и password игрового аккаунта"`
+const loginChallenge = `Bearer error="invalid_request", error_description="the username and password of a game account are required"`
 
 // writeLoginError maps the service's refusals to the contract: 401 for anything that says
 // "these credentials are not yours" (one answer for an unknown name and a wrong password),
@@ -147,7 +147,7 @@ func (h *Handler) writeLoginError(c *gin.Context, username, address string, err 
 		httpx.AbortProblem(c, http.StatusForbidden, "", err.Error())
 	default:
 		h.logger.Error("вход", slog.String("username", username), slog.Any("ошибка", err))
-		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Вход недоступен, попробуйте позже")
+		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Sign-in is unavailable, try again later")
 	}
 }
 
@@ -158,13 +158,17 @@ func (h *Handler) me(c *gin.Context) {
 	if !ok {
 		// Unreachable behind RequireAuth; stated anyway so that a route mounted without the
 		// middleware cannot answer with a half-built card.
-		httpx.AbortUnauthorized(c, "Нужен токен доступа")
+		httpx.AbortUnauthorized(c, noTokenDetail)
 		return
 	}
 
 	accountID, err := claims.AccountID()
 	if err != nil {
-		httpx.AbortInvalidToken(c, err.Error())
+		// Unreachable behind RequireAuth, which reads the subject the same way; stated
+		// anyway. The internal wording of the claim stays in the log, the client gets the
+		// answer it gets for any token this API did not issue.
+		h.logger.Warn("токен без идентификатора аккаунта", slog.Any("ошибка", err))
+		httpx.AbortInvalidToken(c, badTokenDetail)
 		return
 	}
 
@@ -177,7 +181,7 @@ func (h *Handler) me(c *gin.Context) {
 			return
 		}
 		h.logger.Error("карточка аккаунта", slog.Uint64("accountId", uint64(accountID)), slog.Any("ошибка", err))
-		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Карточка аккаунта недоступна, попробуйте позже")
+		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The account card is unavailable, try again later")
 		return
 	}
 

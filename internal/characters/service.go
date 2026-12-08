@@ -124,7 +124,7 @@ func parseUint8Filter(raw string, name string, min, max uint8) (*uint8, error) {
 	}
 	n, err := strconv.ParseUint(raw, 10, 8)
 	if err != nil || n < uint64(min) || n > uint64(max) {
-		return nil, fmt.Errorf("параметр %s должен быть целым от %d до %d: %q", name, min, max, raw)
+		return nil, fmt.Errorf("parameter %s must be a whole number from %d to %d: %q", name, min, max, raw)
 	}
 	v := uint8(n)
 	return &v, nil
@@ -136,7 +136,7 @@ func parseGuildIDFilter(raw string) (*int32, error) {
 	}
 	n, err := strconv.ParseInt(raw, 10, 32)
 	if err != nil || n < 1 {
-		return nil, fmt.Errorf("параметр guildId должен быть целым больше нуля: %q", raw)
+		return nil, fmt.Errorf("parameter guildId must be a whole number greater than zero: %q", raw)
 	}
 	v := int32(n)
 	return &v, nil
@@ -161,7 +161,7 @@ func parseGuildNameFilter(raw string) (*string, error) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		return nil, fmt.Errorf("параметр guildName не может быть пустым")
+		return nil, fmt.Errorf("parameter guildName cannot be empty")
 	}
 	return &name, nil
 }
@@ -178,7 +178,7 @@ func parseNameFilter(raw string) (*string, error) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		return nil, fmt.Errorf("параметр name не может быть пустым")
+		return nil, fmt.Errorf("parameter name cannot be empty")
 	}
 	return &name, nil
 }
@@ -196,7 +196,7 @@ func parseIsBotFilter(raw string) (*bool, error) {
 		no := false
 		return &no, nil
 	default:
-		return nil, fmt.Errorf(`параметр isBot должен быть all, true или false: %q`, raw)
+		return nil, fmt.Errorf(`parameter isBot must be all, true or false: %q`, raw)
 	}
 }
 
@@ -295,7 +295,7 @@ var characterNamePattern = regexp.MustCompile(`^[A-Za-z]{1,12}$`)
 func ParsePathID(raw string) (int32, error) {
 	n, err := strconv.ParseInt(raw, 10, 32)
 	if err != nil || n < 1 {
-		return 0, fmt.Errorf("идентификатор персонажа должен быть целым больше нуля: %q", raw)
+		return 0, fmt.Errorf("a character id must be a whole number greater than zero: %q", raw)
 	}
 	return int32(n), nil
 }
@@ -305,7 +305,7 @@ func ParsePathID(raw string) (int32, error) {
 // character, and the response carries the name as the server spells it.
 func ParsePathName(raw string) (string, error) {
 	if !characterNamePattern.MatchString(raw) {
-		return "", fmt.Errorf("имя персонажа должно состоять из одной-двенадцати латинских букв: %q", raw)
+		return "", fmt.Errorf("a character name is one to twelve Latin letters: %q", raw)
 	}
 	return raw, nil
 }

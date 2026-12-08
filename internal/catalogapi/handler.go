@@ -40,7 +40,7 @@ func (h *Handler) parseLocale(c *gin.Context) (string, bool) {
 	locale, err := httpx.ParseLocale(c.Request.URL.Query(), h.defaultLocale)
 	if err != nil {
 		// Same as in the character handler: the parse errors are written for the
-		// client, a Russian sentence naming the parameter and the accepted values.
+		// client, an English sentence naming the parameter and the accepted values.
 		httpx.AbortProblem(c, http.StatusBadRequest, "", err.Error())
 		return "", false
 	}

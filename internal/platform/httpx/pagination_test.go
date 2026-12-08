@@ -33,13 +33,13 @@ func TestParsePaginationValues(t *testing.T) {
 
 func TestParsePaginationRejectsBadValues(t *testing.T) {
 	cases := []struct{ query, wantFragment string }{
-		{"page=0", "отсчитывается от 1"},
-		{"page=-2", "отсчитывается от 1"},
-		{"page=abc", "должен быть целым"},
-		{"perPage=0", "от 1 до 100"},
-		{"perPage=101", "от 1 до 100"}, // not clamped: the ceiling is an error
-		{"perPage=x", "должен быть целым"},
-		{"page=99999999&perPage=100", "слишком большой"},
+		{"page=0", "counted from 1"},
+		{"page=-2", "counted from 1"},
+		{"page=abc", "must be a whole number"},
+		{"perPage=0", "from 1 to 100"},
+		{"perPage=101", "from 1 to 100"}, // not clamped: the ceiling is an error
+		{"perPage=x", "must be a whole number"},
+		{"page=99999999&perPage=100", "too large"},
 	}
 	for _, tc := range cases {
 		q, err := url.ParseQuery(tc.query)

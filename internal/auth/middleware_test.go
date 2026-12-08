@@ -34,7 +34,7 @@ func middlewareRouter(t *testing.T, tokens *Tokens) *gin.Engine {
 	engine.GET(MePath, func(c *gin.Context) {
 		claims, ok := Current(c)
 		if !ok {
-			httpx.AbortUnauthorized(c, "Нужен токен доступа")
+			httpx.AbortUnauthorized(c, noTokenDetail)
 			return
 		}
 		httpx.OK(c, http.StatusOK, gin.H{"sub": claims.Subject}, nil)
@@ -85,7 +85,7 @@ func TestMissingTokenAnswers401WithAChallenge(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Equal(t, httpx.ProblemContentType+"; charset=utf-8", w.Header().Get("Content-Type"))
 	assert.Equal(t, httpx.UnauthorizedChallenge, w.Header().Get("WWW-Authenticate"))
-	assert.JSONEq(t, `{"type":"about:blank","title":"Unauthorized","status":401,"detail":"Нужен токен доступа","instance":"/api/v1/characters"}`, w.Body.String())
+	assert.JSONEq(t, `{"type":"about:blank","title":"Unauthorized","status":401,"detail":"A bearer token is required","instance":"/api/v1/characters"}`, w.Body.String())
 }
 
 func TestBearerTokenIsReadFromTheHeader(t *testing.T) {
@@ -128,7 +128,7 @@ func TestRejectedTokensSayWhyInTheWayTheClientCanActOn(t *testing.T) {
 	expired := signAt(t, tokens, time.Now().Add(-time.Hour), time.Minute)
 	w := doRequest(t, engine, http.MethodGet, MePath, "Bearer "+expired)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.Contains(t, w.Body.String(), "Срок действия токена истёк")
+	assert.Contains(t, w.Body.String(), "The token has expired")
 	assert.Equal(t, httpx.InvalidTokenChallenge, w.Header().Get("WWW-Authenticate"),
 		"a token was sent, so the challenge has to name the token as the problem")
 
@@ -137,7 +137,7 @@ func TestRejectedTokensSayWhyInTheWayTheClientCanActOn(t *testing.T) {
 	require.NoError(t, err)
 	w = doRequest(t, engine, http.MethodGet, MePath, "Bearer "+otherSide.Value)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.Contains(t, w.Body.String(), "Токен не принят")
+	assert.Contains(t, w.Body.String(), "The token was not accepted")
 	assert.Equal(t, httpx.InvalidTokenChallenge, w.Header().Get("WWW-Authenticate"))
 
 	// The reason a signature failed is never in the answer: it tells an attacker what the

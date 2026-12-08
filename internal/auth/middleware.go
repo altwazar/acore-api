@@ -16,6 +16,14 @@ import (
 // checked.
 const principalKey = "auth.principal"
 
+// The problem details of a refused token. The client reads them, so they are English; the
+// middleware and the one route that re-reads a claim answer with the same wording.
+const (
+	noTokenDetail      = "A bearer token is required"
+	expiredTokenDetail = "The token has expired, sign in again"
+	badTokenDetail     = "The token was not accepted, sign in again"
+)
+
 // PublicRoutes names the routes that answer without a token. Everything else is protected:
 // the list is an allowlist, so a new endpoint is closed by default and has to be named here
 // to become public.
@@ -62,7 +70,7 @@ func RequireAuth(tokens *Tokens, public PublicRoutes, logger *slog.Logger) gin.H
 		raw, ok := bearerToken(c.GetHeader("Authorization"))
 		if !ok {
 			logger.Debug("нет токена", slog.String("path", c.Request.URL.Path))
-			httpx.AbortUnauthorized(c, "Нужен токен доступа")
+			httpx.AbortUnauthorized(c, noTokenDetail)
 			return
 		}
 
@@ -75,17 +83,17 @@ func RequireAuth(tokens *Tokens, public PublicRoutes, logger *slog.Logger) gin.H
 			// sent, and it is the token that is the problem.
 			if errors.Is(err, jwt.ErrTokenExpired) || errors.Is(err, jwt.ErrTokenNotValidYet) {
 				logger.Debug("просроченный токен", slog.String("path", c.Request.URL.Path), slog.Any("ошибка", err))
-				httpx.AbortInvalidToken(c, "Срок действия токена истёк, войдите заново")
+				httpx.AbortInvalidToken(c, expiredTokenDetail)
 				return
 			}
 			logger.Warn("токен не принят", slog.String("path", c.Request.URL.Path), slog.Any("ошибка", err))
-			httpx.AbortInvalidToken(c, "Токен не принят, войдите заново")
+			httpx.AbortInvalidToken(c, badTokenDetail)
 			return
 		}
 
 		if _, err := claims.AccountID(); err != nil {
 			logger.Warn("токен без идентификатора аккаунта", slog.String("path", c.Request.URL.Path))
-			httpx.AbortInvalidToken(c, "Токен не принят, войдите заново")
+			httpx.AbortInvalidToken(c, badTokenDetail)
 			return
 		}
 

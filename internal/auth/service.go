@@ -8,20 +8,21 @@ import (
 	"time"
 )
 
-// The reasons a login attempt is refused. The texts are written for the client (AGENTS.md:
-// what goes out is Russian) and are safe to show: none of them names the stored hash, the
-// salt or the ban's author.
+// The reasons a login attempt is refused. Their text is the answer of the login route: the
+// client reads it as the problem detail, so it is English, the language of the contract
+// (AGENTS.md), and the log around it keeps its own Russian wording. None of the texts names
+// the stored hash, the salt or the ban's author.
 //
 // ErrBadCredentials is deliberately one error for "there is no such account" and "the
 // password is wrong", and the login path spends the same SRP6 work in both cases, so neither
 // the answer text nor the timing tells an attacker which accounts exist.
 var (
-	ErrBadCredentials = errors.New("неверный логин или пароль")
-	ErrAccountLocked  = errors.New("аккаунт заблокирован")
-	ErrAccountBanned  = errors.New("аккаунт заблокирован администрацией сервера")
-	ErrIPBanned       = errors.New("для этого адреса вход запрещён")
-	ErrBotAccount     = errors.New("ботовые аккаунты не могут получить токен")
-	ErrAccountGone    = errors.New("аккаунт, названный в токене, больше не существует")
+	ErrBadCredentials = errors.New("Invalid username or password")
+	ErrAccountLocked  = errors.New("The account is locked")
+	ErrAccountBanned  = errors.New("The account is banned by the server administration")
+	ErrIPBanned       = errors.New("This address is not allowed to sign in")
+	ErrBotAccount     = errors.New("Bot accounts cannot obtain a token")
+	ErrAccountGone    = errors.New("The account named in the token no longer exists")
 )
 
 // dummySalt and dummyVerifier belong to no account. A login for a name that is not in the

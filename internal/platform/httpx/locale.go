@@ -18,7 +18,7 @@ func ParseLocale(q url.Values, def string) (string, error) {
 		return def, nil
 	}
 	if !catalog.IsLocale(raw) {
-		return "", fmt.Errorf("параметр locale должен быть одним из: %s", strings.Join(catalog.Locales, ", "))
+		return "", fmt.Errorf("parameter locale must be one of: %s", strings.Join(catalog.Locales, ", "))
 	}
 	return raw, nil
 }

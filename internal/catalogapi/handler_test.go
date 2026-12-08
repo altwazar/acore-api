@@ -117,7 +117,7 @@ func TestHandlerLocale(t *testing.T) {
 	var problem httpx.Problem
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 	assert.Equal(t, http.StatusBadRequest, problem.Status)
-	assert.NotEmpty(t, problem.Detail, "the detail names the rejected parameter in Russian")
+	assert.NotEmpty(t, problem.Detail, "the detail names the rejected parameter in English")
 }
 
 func TestHandlerUnknownCatalogRouteIsProblem(t *testing.T) {

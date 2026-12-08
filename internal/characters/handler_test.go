@@ -108,7 +108,7 @@ func TestHandlerRejectsBadParametersWithProblem(t *testing.T) {
 		var problem httpx.Problem
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 		assert.Equal(t, http.StatusBadRequest, problem.Status)
-		assert.NotEmpty(t, problem.Detail, "the detail names the rejected parameter in Russian")
+		assert.NotEmpty(t, problem.Detail, "the detail names the rejected parameter in English")
 	}
 	assert.Zero(t, repo.calls, "a rejected request never reaches the data layer")
 }
@@ -226,7 +226,7 @@ func TestHandlerCardBadRequests(t *testing.T) {
 		var problem httpx.Problem
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 		assert.Equal(t, 400, problem.Status)
-		assert.NotEmpty(t, problem.Detail, "%s names the rejected value in Russian", target)
+		assert.NotEmpty(t, problem.Detail, "%s names the rejected value in English", target)
 	}
 	assert.Zero(t, repo.calls, "a rejected request never reaches the data layer")
 }

@@ -44,7 +44,7 @@ func RegisterReady(r gin.IRoutes, chk ReadyChecker, l *slog.Logger) {
 				slog.String("ошибка", err.Error()),
 				slog.Duration("проверка", latency),
 			)
-			AbortProblem(c, http.StatusServiceUnavailable, "", "База данных недоступна, сервис временно не готов")
+			AbortProblem(c, http.StatusServiceUnavailable, "", "The database is unavailable, the service is not ready")
 			return
 		}
 

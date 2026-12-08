@@ -25,7 +25,7 @@ func ParseSortField(q url.Values, def string, allowed ...string) (string, error)
 			return raw, nil
 		}
 	}
-	return "", fmt.Errorf("параметр sort должен быть одним из: %s", strings.Join(allowed, ", "))
+	return "", fmt.Errorf("parameter sort must be one of: %s", strings.Join(allowed, ", "))
 }
 
 // ParseOrder resolves ?order= (asc|desc, default asc).
@@ -37,6 +37,6 @@ func ParseOrder(q url.Values) (string, error) {
 	case OrderDesc:
 		return OrderDesc, nil
 	default:
-		return "", fmt.Errorf("параметр order должен быть asc или desc, получено %q", raw)
+		return "", fmt.Errorf("parameter order must be asc or desc, got %q", raw)
 	}
 }

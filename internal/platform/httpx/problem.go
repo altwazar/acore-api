@@ -13,7 +13,8 @@ import (
 const ProblemContentType = "application/problem+json"
 
 // Problem is an error body as of RFC 9457: machine readable fields only, no stack traces
-// and no internal details. Detail is meant for a human and stays in the client's locale.
+// and no internal details. Detail is meant for a human and is written in English, the
+// language of the API contract (the code rules in AGENTS.md split output by its reader).
 type Problem struct {
 	// Type is a URI that identifies the error class. Most errors are fine with the
 	// default "about:blank"; a stable identifier is set when the frontend has to react
@@ -23,7 +24,8 @@ type Problem struct {
 	Title string `json:"title"`
 	// Status repeats the HTTP status code.
 	Status int `json:"status"`
-	// Detail explains what went wrong in this particular request.
+	// Detail explains what went wrong in this particular request. It is written in
+	// English: the API contract is English, only the operator's output is Russian.
 	Detail string `json:"detail,omitempty"`
 	// Instance is the request the error belongs to: the request id makes a log entry
 	// findable.
@@ -62,13 +64,13 @@ func AbortProblem(c *gin.Context, status int, title, detail string) {
 // UnauthorizedChallenge is the WWW-Authenticate value of a 401 that says "this request carried
 // no usable token". The scheme is named without a realm: there is one issuer, and the
 // parameters tell the client what to do - a token is needed, and only this API can hand one out.
-const UnauthorizedChallenge = `Bearer error="invalid_request", error_description="нужен заголовок Authorization: Bearer <token>"`
+const UnauthorizedChallenge = `Bearer error="invalid_request", error_description="an Authorization: Bearer <token> header is required"`
 
 // InvalidTokenChallenge is the WWW-Authenticate value of a 401 that says "the token you sent is
 // not accepted" - expired, foreign, forged. The client's way out is the same (a new login), but
 // the parameter is what RFC 7235 defines for this case, and a client that caches a token acts
 // on it.
-const InvalidTokenChallenge = `Bearer error="invalid_token", error_description="токен не принят, получите новый"`
+const InvalidTokenChallenge = `Bearer error="invalid_token", error_description="the token was not accepted, obtain a new one"`
 
 // AbortUnauthorized answers 401 in problem+json and names the scheme in WWW-Authenticate, as
 // RFC 7235 asks a 401 to do. It is the answer of every route that needs a token, so the

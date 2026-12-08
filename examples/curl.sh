@@ -192,7 +192,7 @@ show GET '/api/v1/catalog/guilds?locale=xxYY'
 show GET /nope
 show POST /healthz
 
-# Rejected parameters: 400 with a Russian detail naming the parameter.
+# Rejected parameters: 400 with an English detail naming the parameter.
 show GET '/api/v1/characters?perPage=101'
 show GET '/api/v1/characters?sort=faction'
 show GET '/api/v1/characters?race=99'

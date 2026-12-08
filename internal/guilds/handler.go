@@ -38,7 +38,7 @@ func (h *Handler) Register(r gin.IRouter) {
 func (h *Handler) list(c *gin.Context) {
 	locale, err := httpx.ParseLocale(c.Request.URL.Query(), h.defaultLocale)
 	if err != nil {
-		// The parse errors are written for the client: the Russian sentence of
+		// The parse errors are written for the client: the sentence of
 		// ParseLocale names the parameter and the accepted values.
 		httpx.AbortProblem(c, http.StatusBadRequest, "", err.Error())
 		return
@@ -50,7 +50,7 @@ func (h *Handler) list(c *gin.Context) {
 		// it can fail like the character list does: the database error goes to the
 		// log only, the client learns the directory is temporarily unavailable.
 		h.logger.Error("справочник гильдий", slog.Any("ошибка", err))
-		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Справочник гильдий недоступен, попробуйте позже")
+		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The guild directory is unavailable, try again later")
 		return
 	}
 

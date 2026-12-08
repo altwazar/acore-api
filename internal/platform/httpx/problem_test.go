@@ -20,7 +20,7 @@ func problemRouter(status int, title, detail string) *gin.Engine {
 }
 
 func TestProblemBodyIsRFC9457(t *testing.T) {
-	w := get(problemRouter(http.StatusNotFound, "", "Персонаж с id 42 не найден"), "/missing")
+	w := get(problemRouter(http.StatusNotFound, "", "Character with id 42 not found"), "/missing")
 
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Equal(t, ProblemContentType+"; charset=utf-8", w.Header().Get("Content-Type"))
@@ -30,12 +30,12 @@ func TestProblemBodyIsRFC9457(t *testing.T) {
 	require.Equal(t, "about:blank", body.Type)
 	require.Equal(t, "Not Found", body.Title, "the title falls back to the status text")
 	require.Equal(t, http.StatusNotFound, body.Status)
-	require.Equal(t, "Персонаж с id 42 не найден", body.Detail)
+	require.Equal(t, "Character with id 42 not found", body.Detail)
 	require.Equal(t, "/missing", body.Instance)
 }
 
 func TestProblemStopsTheChain(t *testing.T) {
-	w := get(problemRouter(http.StatusBadRequest, "Bad Request", "плохой параметр"), "/missing")
+	w := get(problemRouter(http.StatusBadRequest, "Bad Request", "bad parameter"), "/missing")
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.NotContains(t, w.Body.String(), "handler after AbortProblem")

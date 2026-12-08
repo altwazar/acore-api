@@ -1067,7 +1067,7 @@ components:
         tokenType:
           type: string
           const: Bearer
-          description: схема, с которой токен нужновернуть
+          description: схема, с которой токен нужно вернуть
         issuedAt:
           type: string
           format: date-time
@@ -1131,8 +1131,17 @@ components:
 
     Problem:
       type: object
-      description: RFC 9457, application/problem+json
+      description: |
+        RFC 9457, application/problem+json. `detail` пишется по-английски: это текст
+        контракта, его читает клиент API; русским остаётся вывод процесса (логи, `--help`,
+        сообщения скриптов).
       required: [type, title, status]
+      example:
+        type: about:blank
+        title: Not Found
+        status: 404
+        detail: Character with id 42 not found
+        instance: /api/v1/characters/42
       properties:
         type:
           type: string
@@ -1144,7 +1153,7 @@ components:
           type: integer
         detail:
           type: string
-          description: человекочитаемое объяснение на русском
+          description: человекочитаемое объяснение конкретной ошибки, на английском
         instance:
           type: string
           description: запросённый путь

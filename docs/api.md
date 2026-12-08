@@ -8,8 +8,8 @@
 
 - Успешный ответ — `{"data": ..., "meta": {...}}`; у одиночных объектов `meta` нет.
 - Ошибки — RFC 9457, `application/problem+json`: `type`, `title`, `status`, `detail`
-  (объяснение по-русски), `instance` (запрошенный путь). 404 на неизвестный путь и 405
-  на неверный метод — в том же формате.
+  (объяснение по-английски, это текст контракта), `instance` (запрошенный путь). 404 на
+  неизвестный путь и 405 на неверный метод — в том же формате.
 - Пагинация: `?page=` с 1, `?perPage=` от 1 до 100 (по умолчанию 50). Потолок — ошибка,
   а не молчаливое ограничение. Всего строк выборки — `meta.total`.
 - Ключи JSON и параметры — lowerCamelCase. Даты — RFC3339 UTC (в списке персонажей дат нет,
@@ -73,7 +73,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
 
 - `400` — тело не JSON, или `username`/`password` пустые, или имя длиннее 32 символов
   (`account.username`);
-- `401` `неверный логин или пароль` — одна формулировка на неизвестное имя и на неверный
+- `401` `Invalid username or password` — одна формулировка на неизвестное имя и на неверный
   пароль, и SRP6 считается в обоих случаях, так что ответ нельзя различить ни по тексту,
   ни по времени;
 - `403` — аккаунт заблокирован (`account.locked`), забанен (`account_banned`), забанен адрес
@@ -238,7 +238,7 @@ curl 'http://127.0.0.1:8080/api/v1/characters?race=99'
   "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
-  "detail": "параметр race должен быть целым от 1 до 21: \"99\"",
+  "detail": "parameter race must be a whole number from 1 to 21: \"99\"",
   "instance": "/api/v1/characters"
 }
 ```
@@ -254,7 +254,7 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%20'
   "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
-  "detail": "параметр guildName не может быть пустым",
+  "detail": "parameter guildName cannot be empty",
   "instance": "/api/v1/characters"
 }
 ```
@@ -458,13 +458,13 @@ curl 'http://127.0.0.1:8080/api/v1/characters/0'                    # 400: guid 
   "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
-  "detail": "имя персонажа должно состоять из одной-двенадцати латинских букв: \"Kevin2\"",
+  "detail": "a character name is one to twelve Latin letters: \"Kevin2\"",
   "instance": "/api/v1/characters/by-name/Kevin2"
 }
 ```
 
-Та же форма у `GET /api/v1/characters/0` — `идентификатор персонажа должен быть целым больше
-нуля: "0"`, и у неизвестного id: `Персонаж с идентификатором 999999 не найден`. Нерусское
+Та же форма у `GET /api/v1/characters/0` — `a character id must be a whole number greater than
+zero: "0"`, и у неизвестного id: `Character with id 999999 not found`. Нерусское
 написание имени (`Келес`) — 400: буквальный `varchar(12)` латиницей, сервер таких имён не хранит.
 
 ## Справочники: `GET /api/v1/catalog/{races,classes,genders}`

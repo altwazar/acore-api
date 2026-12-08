@@ -116,13 +116,13 @@ func TestHandlerRefusesABodyThatIsNotALoginForm(t *testing.T) {
 	engine, _ := handlerRouter(t, fixtureService(t, newFakeRepository(), -1), nil)
 
 	for _, tc := range []struct{ body, detail string }{
-		{"", `нужен JSON вида {"username": "...", "password": "..."}`},
-		{"not json", `нужен JSON вида {"username": "...", "password": "..."}`},
-		{`{"username": 12, "password": "x"}`, `нужен JSON вида {"username": "...", "password": "..."}`},
-		{`{"username": "", "password": ""}`, "Заполните username и password"},
-		{`{"username": "   ", "password": "passuser"}`, "Заполните username и password"},
-		{`{"username": "TESTUSER"}`, "Заполните username и password"},
-		{`{"username": "` + strings.Repeat("A", 33) + `", "password": "x"}`, "Имя аккаунта не длиннее 32 символов"},
+		{"", `a JSON body shaped {"username": "...", "password": "..."}`},
+		{"not json", `a JSON body shaped {"username": "...", "password": "..."}`},
+		{`{"username": 12, "password": "x"}`, `a JSON body shaped {"username": "...", "password": "..."}`},
+		{`{"username": "", "password": ""}`, "Both username and password are required"},
+		{`{"username": "   ", "password": "passuser"}`, "Both username and password are required"},
+		{`{"username": "TESTUSER"}`, "Both username and password are required"},
+		{`{"username": "` + strings.Repeat("A", 33) + `", "password": "x"}`, "An account name is at most 32 characters"},
 	} {
 		w := postLogin(t, engine, tc.body)
 		require.Equalf(t, http.StatusBadRequest, w.Code, "body %q", tc.body)
@@ -146,11 +146,11 @@ func TestHandlerLoginIsPublicAndMeIsNot(t *testing.T) {
 	w := postLogin(t, engine, loginBody("TESTUSER", "wrongpass"))
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Contains(t, w.Body.String(), ErrBadCredentials.Error())
-	assert.NotContains(t, w.Body.String(), "Нужен токен доступа")
+	assert.NotContains(t, w.Body.String(), "A bearer token is required")
 
 	w = doRequest(t, engine, http.MethodGet, MePath, "")
 	require.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.Contains(t, w.Body.String(), "Нужен токен доступа")
+	assert.Contains(t, w.Body.String(), "A bearer token is required")
 }
 
 func TestHandlerAnswersTheRefusalsOfTheService(t *testing.T) {
@@ -160,12 +160,12 @@ func TestHandlerAnswersTheRefusalsOfTheService(t *testing.T) {
 		status   int
 		detail   string
 	}{
-		{"NOSUCHACCOUNT", "anything", http.StatusUnauthorized, "неверный логин или пароль"},
-		{"TESTUSER", "wrongpass", http.StatusUnauthorized, "неверный логин или пароль"},
-		{"TESTLOCKED", "passlocked", http.StatusForbidden, "аккаунт заблокирован"},
-		{"TESTBANNED", "passbanned", http.StatusForbidden, "аккаунт заблокирован администрацией сервера"},
-		{"TESTUNFLAG", "passunflag", http.StatusForbidden, "аккаунт заблокирован администрацией сервера"},
-		{"RNDBOT9001", "passbot", http.StatusForbidden, "ботовые аккаунты не могут получить токен"},
+		{"NOSUCHACCOUNT", "anything", http.StatusUnauthorized, "Invalid username or password"},
+		{"TESTUSER", "wrongpass", http.StatusUnauthorized, "Invalid username or password"},
+		{"TESTLOCKED", "passlocked", http.StatusForbidden, "The account is locked"},
+		{"TESTBANNED", "passbanned", http.StatusForbidden, "The account is banned by the server administration"},
+		{"TESTUNFLAG", "passunflag", http.StatusForbidden, "The account is banned by the server administration"},
+		{"RNDBOT9001", "passbot", http.StatusForbidden, "Bot accounts cannot obtain a token"},
 	} {
 		engine, _ := handlerRouter(t, fixtureService(t, newFakeRepository(), -1), nil)
 
@@ -199,7 +199,7 @@ func TestHandlerRefusesABannedAddress(t *testing.T) {
 	engine.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "для этого адреса вход запрещён")
+	assert.Contains(t, w.Body.String(), "This address is not allowed to sign in")
 }
 
 // The throttle is part of the login route: past the rate the answer is 429 and Retry-After
@@ -227,7 +227,7 @@ func TestHandlerThrottlesLoginAttempts(t *testing.T) {
 	var problem httpx.Problem
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 	assert.Equal(t, http.StatusTooManyRequests, problem.Status)
-	assert.Contains(t, problem.Detail, "попробуйте позже")
+	assert.Contains(t, problem.Detail, "try again later")
 
 	// A throttled name cannot log in either - the counter runs before the password check.
 	w = postLogin(t, engine, loginBody("TESTUSER", "passuser"))
@@ -258,7 +258,7 @@ func TestHandlerReportsDatabaseFailuresAsFiveHundred(t *testing.T) {
 
 		w := postLogin(t, engine, loginBody("TESTBANNED", "passbanned"))
 		require.Equalf(t, http.StatusInternalServerError, w.Code, "%s", method)
-		assert.Contains(t, w.Body.String(), "Вход недоступен, попробуйте позже")
+		assert.Contains(t, w.Body.String(), "Sign-in is unavailable, try again later")
 		assert.NotContains(t, w.Body.String(), "база недоступна", "the internal text stays internal")
 	}
 }
@@ -300,7 +300,7 @@ func TestHandlerMeRefusesATokenWhoseAccountIsGone(t *testing.T) {
 
 	w := doRequest(t, engine, http.MethodGet, MePath, "Bearer "+issued.Value)
 	require.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.Contains(t, w.Body.String(), "аккаунт, названный в токене, больше не существует")
+	assert.Contains(t, w.Body.String(), "The account named in the token no longer exists")
 	assert.Equal(t, httpx.InvalidTokenChallenge, w.Header().Get("WWW-Authenticate"),
 		"the token is the thing this answer rejects")
 }
