@@ -2068,6 +2068,115 @@ type AowowAowowAchievement struct {
 	RewardLoc8      sql.NullString
 }
 
+type AowowAowowItemenchantment struct {
+	ID      uint16
+	Charges uint8
+	// see defines.php for flags
+	Cuflags       uint32
+	Procchance    uint8
+	Ppmrate       float64
+	Type1         uint8
+	Type2         uint8
+	Type3         uint8
+	Amount1       int16
+	Amount2       int16
+	Amount3       int16
+	Object1       uint32
+	Object2       uint32
+	Object3       uint16
+	NameLoc0      sql.NullString
+	NameLoc2      sql.NullString
+	NameLoc3      sql.NullString
+	NameLoc4      sql.NullString
+	NameLoc6      sql.NullString
+	NameLoc8      sql.NullString
+	Conditionid   uint8
+	Skillline     uint16
+	Skilllevel    uint16
+	Requiredlevel uint8
+}
+
+type AowowAowowItemrandomenchant struct {
+	ID             int16
+	NameLoc0       sql.NullString
+	NameLoc2       sql.NullString
+	NameLoc3       sql.NullString
+	NameLoc4       sql.NullString
+	NameLoc6       sql.NullString
+	NameLoc8       sql.NullString
+	Nameint        string
+	Enchantid1     uint16
+	Enchantid2     uint16
+	Enchantid3     uint16
+	Enchantid4     uint16
+	Enchantid5     uint16
+	Allocationpct1 uint16
+	Allocationpct2 uint16
+	Allocationpct3 uint16
+	Allocationpct4 uint16
+	Allocationpct5 uint16
+}
+
+type AowowAowowItemset struct {
+	ID       int32
+	Refsetid int32
+	// see defines.php for flags
+	Cuflags       uint32
+	NameLoc0      sql.NullString
+	NameLoc2      sql.NullString
+	NameLoc3      sql.NullString
+	NameLoc4      sql.NullString
+	NameLoc6      sql.NullString
+	NameLoc8      sql.NullString
+	Item1         uint32
+	Item2         uint32
+	Item3         uint32
+	Item4         uint32
+	Item5         uint32
+	Item6         uint32
+	Item7         uint32
+	Item8         uint32
+	Item9         uint32
+	Item10        uint32
+	Spell1        uint32
+	Spell2        uint32
+	Spell3        uint32
+	Spell4        uint32
+	Spell5        uint32
+	Spell6        uint32
+	Spell7        uint32
+	Spell8        uint32
+	Bonus1        uint8
+	Bonus2        uint8
+	Bonus3        uint8
+	Bonus4        uint8
+	Bonus5        uint8
+	Bonus6        uint8
+	Bonus7        uint8
+	Bonus8        uint8
+	BonustextLoc0 sql.NullString
+	BonustextLoc2 sql.NullString
+	BonustextLoc3 sql.NullString
+	BonustextLoc4 sql.NullString
+	BonustextLoc6 sql.NullString
+	BonustextLoc8 sql.NullString
+	Npieces       int8
+	Minlevel      int16
+	Maxlevel      int16
+	Reqlevel      int16
+	Classmask     int32
+	// bool
+	Heroic  int8
+	Quality int8
+	// g_itemset_types
+	Type int16
+	// g_itemset_notes
+	Contentgroup int16
+	Eventid      uint16
+	Skillid      uint16
+	Skilllevel   uint16
+}
+
 type AowowAowowTalent struct {
 	ID          uint16
 	Class       uint8
@@ -2077,4 +2186,13 @@ type AowowAowowTalent struct {
 	Col         uint8
 	Spell       uint32
 	Rank        uint8
+}
+
+type AowowDbcItemdisplayinfo struct {
+	ID             int32
+	Leftmodelname  sql.NullString
+	Rightmodelname sql.NullString
+	Inventoryicon1 sql.NullString
+	Spellvisualid  int32
+	Groupsoundid   int32
 }

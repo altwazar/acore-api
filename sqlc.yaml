@@ -39,6 +39,20 @@ sql:
         package: "gendb"
         out: "db/gen/guilds"
 
+  # Equipment reads the worn area of character_inventory joined to item_instance and
+  # item_template, its localization, and the aowow reference for the icon and the
+  # enchantment/suffix/set texts (discovery/endpoint/api/v1/equipment/README.md).
+  - engine: "mysql"
+    queries: "db/queries/equipment"
+    schema:
+      - "db/sqlc/acore_characters.sql"
+      - "db/sqlc/acore_world.sql"
+      - "db/sqlc/aowow.sql"
+    gen:
+      go:
+        package: "gendb"
+        out: "db/gen/equipment"
+
   # Login reads acore_auth only: the account, its security level and the ban tables.
   - engine: "mysql"
     queries: "db/queries/auth"

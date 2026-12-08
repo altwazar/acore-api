@@ -16,11 +16,13 @@ import (
 
 	gendbauth "acore-api/db/gen/auth"
 	gendb "acore-api/db/gen/characters"
+	gendbequipment "acore-api/db/gen/equipment"
 	gendbguilds "acore-api/db/gen/guilds"
 	"acore-api/internal/auth"
 	"acore-api/internal/catalogapi"
 	"acore-api/internal/characters"
 	"acore-api/internal/config"
+	"acore-api/internal/equipment"
 	"acore-api/internal/guilds"
 	"acore-api/internal/platform/db"
 	"acore-api/internal/platform/httpx"
@@ -47,9 +49,13 @@ GET /healthz и GET /readyz, проверка доступности базы и
 POST /api/v1/auth/token и GET /api/v1/auth/me, список персонажей GET /api/v1/characters с
 пагинацией, фильтрами (guildId, guildName, race, class, gender, isBot), сортировкой и
 локалью, карточки персонажа GET /api/v1/characters/{id} и /api/v1/characters/by-name/{name}
-с гильдией, достижениями, ареной, навыками и талантами, справочники для фронта
+с гильдией, достижениями, ареной, навыками и талантами, снаряжение персонажа
+GET /api/v1/characters/{id}/equipment и /api/v1/characters/by-name/{name}/equipment —
+надетые предметы с именем (по локали), иконкой, качеством, характеристиками, уроном,
+сокетами, зачарованием и сетом, справочники для фронта
 GET /api/v1/catalog/races, /catalog/classes и /catalog/genders — словари рас, классов и
-полов, и GET /api/v1/catalog/guilds — полный список гильдий {id, name} для автодополнения.
+полов, GET /api/v1/catalog/equipment-slots и /catalog/inventory-types — словари слотов
+экипировки и типов инвентаря, и GET /api/v1/catalog/guilds — полный список гильдий {id, name} для автодополнения.
 
 Примеры:
   cp .env.example .env                    # адрес слушания, доступ к базе и ключ токенов
@@ -133,10 +139,11 @@ func newApp(version string, stdout, stderr io.Writer) *cli.Command {
 
 // publicRoutes are the routes that answer without a token: the two probes, the login route
 // that hands the token out, and everything under /api/v1/catalog — the reference dictionaries
-// of internal/catalog (catalogapi.PathRaces, PathClasses, PathGenders) and the guild directory
-// (guilds.Path). The catalog half is deliberate: the front needs races, classes and guild
-// names to build the character list's filters before anyone has logged in, and none of those
-// lists says anything about a particular player.
+// of internal/catalog (catalogapi.PathRaces, PathClasses, PathGenders, PathEquipmentSlots,
+// PathInventoryTypes) and the guild directory (guilds.Path). The catalog half is deliberate:
+// the front needs races, classes and guild names to build the character list's filters
+// before anyone has logged in, and none of those lists says anything about a particular
+// player.
 //
 // The list is an allowlist: a route that is not named here is protected, so a new endpoint
 // cannot be published open by mistake.
@@ -235,6 +242,14 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 
 	characters.NewHandler(
 		characters.NewService(characters.NewSQLCRepository(gendb.New(database.Pool()))),
+		cfg.DefaultLocale,
+		logger,
+	).Register(engine)
+
+	// Equipment reads the worn area of one character; its routes hang off the
+	// characters path and share its path parameters.
+	equipment.NewHandler(
+		equipment.NewService(equipment.NewSQLCRepository(gendbequipment.New(database.Pool()))),
 		cfg.DefaultLocale,
 		logger,
 	).Register(engine)
