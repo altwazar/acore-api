@@ -169,17 +169,32 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%20'
 ## `GET /api/v1/characters/{id}` и `GET /api/v1/characters/by-name/{name}`
 
 Карточка персонажа: то, что уже есть в списке, плюс внешность, время, экономика, счётчики
-PvP, сводка ачивок, гильдия с рангом, команды и рейтинги арены, навыки и разбивка талантов
-по веткам. Ответ — объект без `meta`: у единственной строки нет ни страницы, ни сортировки.
+PvP, сводка ачивок, гильдия с рангом, команды и рейтинги арены, навыки и таланты по сборкам
+и веткам. Ответ — объект без `meta`: у единственной строки нет ни страницы, ни сортировки.
 
 Семь отдельных запросов вместо одного joined-запроса — план и разбор в
 `discovery/endpoint/api/v1/characters/07-card.sql`: у блоков своя кардинальность
 (один-ко-многим), joined-запрос размножил бы строки базы и заставил бы считать `COUNT(DISTINCT)`
 на группе, которая не обязана быть непустой. Имена и ярлыки (`raceName`, `categoryName`,
 `bracket`, `treeName`, `rankName`, `botTypeName`) даёт код из `internal/catalog`, из справочника
-`aowow` читаются только числа — вес ачивок и номер ветки talents. Словарь `aowow` — единственный
-пригодный каталог ачивок на этом сервере: `acore_world.achievement_criteria_*` пусты, а
-`aowow_achievement` в неё не перенесены (`08-dictionaries.sql`, 4).
+`aowow` читаются только числа — вес ачивок, номер ветки и цена таланта в очках. Словарь
+`aowow` — единственный пригодный каталог ачивок на этом сервере:
+`acore_world.achievement_criteria_*` пусты, а `aowow_achievement` в неё не перенесены
+(`08-dictionaries.sql`, 4).
+
+Таланты — `talents.specs[]`: сборка, сумма потраченных в ней очков и ветки, в которые эти
+очки потрачены. `spec` — бит поля `character_talent.specMask`: 1 у первой сборки, 2 у второй.
+Имен у сборок сервер не хранит, а `character_action` нумерует их от 0, поэтому бит и отдаётся.
+Очки — сумма `aowow_talents.rank` строк персонажа, разложенная по битам `specMask`, а не по
+его значению: `character_talent` хранит заклинание один раз на персонажа
+(`PRIMARY KEY (guid, spell)`), а `specMask` — это множество сборок, где оно изучено, так что
+значение 3 означает «в обеих сборках», а не третью
+(`discovery/endpoint/api/v1/characters/10-talent-points.sql`).
+Ветка, в которой сборка не потратила ни очка, из списка убрана, как и сборка без деревьев;
+непотраченные очки не отдаются — у всей этой базы одна сборка, и делить остаток между двумя
+не по чему. В примере выше вторая сборка Keles (и вся его ветка Holy) синтезирована сидами:
+на боевой базе `specMask` везде 1. У 346 Zanlatha сборки одна — `{spec: 1, points: 71}` с
+`Frost 53` и `Unholy 18`; ветка `Blood` отсутствует, потому что очков в ней нет.
 
 Блок отсутствует целиком, если данных нет: `guild` у персонажа без гильдии, `achievements`
 без строк `character_achievement`, `arena` когда нет ни команд, ни рейтингов, `talents` когда
@@ -247,10 +262,25 @@ curl 'http://127.0.0.1:8080/api/v1/characters/9'
       { "skill": 184, "skillName": "Retribution", "category": 7, "categoryName": "Class", "value": 155, "max": 155 }
     ],
     "talents": {
-      "total": 9,
-      "trees": [
-        { "tab": 1, "treeName": "Protection", "spells": 1 },
-        { "tab": 2, "treeName": "Retribution", "spells": 8 }
+      "specs": [
+        {
+          "spec": 1,
+          "points": 28,
+          "trees": [
+            { "tab": 0, "treeName": "Holy", "points": 7 },
+            { "tab": 1, "treeName": "Protection", "points": 5 },
+            { "tab": 2, "treeName": "Retribution", "points": 16 }
+          ]
+        },
+        {
+          "spec": 2,
+          "points": 13,
+          "trees": [
+            { "tab": 0, "treeName": "Holy", "points": 10 },
+            { "tab": 1, "treeName": "Protection", "points": 2 },
+            { "tab": 2, "treeName": "Retribution", "points": 1 }
+          ]
+        }
       ]
     },
     "isBot": false

@@ -54,6 +54,9 @@ show GET '/api/v1/characters?guildName=NoSuchGuildAtAll'
 # Character card by guid and by whole name. Seven queries behind one answer, no meta:
 # a single row has no page and no sort (discovery/endpoint/api/v1/characters/07-card.sql).
 # The name is matched whole, LOWER(name)=LOWER(?), so the case of the answer does not matter.
+# talents reports invested points per tree inside each build (spec 1 and 2 are the bits of
+# character_talent.specMask); a tree with no points is absent, so is a build with no trees
+# (discovery/endpoint/api/v1/characters/10-talent-points.sql).
 show GET '/api/v1/characters/2507'
 show GET '/api/v1/characters/by-name/Keles'
 show GET '/api/v1/characters/by-name/keles'

@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: acore-api
-  version: 0.8.0
+  version: 0.9.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение, без авторизации.
@@ -22,8 +22,8 @@ info:
     - банк гильдии;
     - трансмогрификация и рейдовые логи персонажа;
     - питомцы охотника и известные заклинания персонажа;
-    - список изученных талантов по пунктам — карточка отдаёт только счётчики по веткам,
-      сами ветки и их порядок — отдельный этап.
+    - список изученных талантов по пунктам — карточка отдаёт только очки по веткам и
+      сборкам, сами таланты и их порядок — отдельный этап.
 servers:
   - url: http://127.0.0.1:8080
     description: локальный запуск (make run), адрес берётся из API_HOST/API_PORT
@@ -210,7 +210,8 @@ paths:
         и языков.
         Имена блоков (`raceName`, `skillName`, `categoryName`, `bracket`, `treeName`,
         `botTypeName`) берутся из словарей Go (`internal/catalog`), не из текстов `aowow`:
-        из справочника `aowow` читаются только числа — `points` ачивок и `tab` талантов.
+        из справочника `aowow` читаются только числа — `points` ачивок и `tab` и `rank`
+        талантов (цена таланта в очках).
         Неизвестный код остаётся в ответе кодом без имени.
         `?locale=` на карточку не влияет: у словарей одна варианта текста, переводов этих
         строк серверная база для карточки не содержит.
@@ -603,7 +604,7 @@ components:
         talents:
           allOf:
             - $ref: "#/components/schemas/TalentsSummary"
-          description: отсутствует, если таланты не изучены
+          description: отсутствует, если у персонажа нет ни одной строки character_talent
         isBot:
           type: boolean
           description: аккаунт `LIKE 'rndbot%'`; имя персонажа на роль бота не влияет
@@ -767,14 +768,35 @@ components:
     TalentsSummary:
       type: object
       description: |
-        разбивка по веткам, детальное содержание веток — следующий этап. total считает все
-        строки character_talent, включая те, которых нет в aowow_talents, поэтому он может
-        быть больше суммы деревьев
-      required: [total]
+        сборки персонажа и очки, которые каждая потратила в своих ветках; детальное
+        содержание веток — следующий этап. Очки берутся из `aowow_talents.rank` строк
+        character_talent и делятся по битам `specMask`, поэтому персонаж с двумя сборками
+        показывает обе; непотраченные очки не отдаются — на этой базе у всех одна сборка,
+        и делить остаток между двумя не по чему
+      required: [specs]
       properties:
-        total:
+        specs:
+          type: array
+          items:
+            $ref: "#/components/schemas/TalentSpec"
+      additionalProperties: false
+
+    TalentSpec:
+      type: object
+      description: |
+        одна сборка (talent group). spec — бит поля character_talent.specMask: 1 у первой,
+        2 у второй. Имен сборок в базе нет, а character_action нумерует их от 0, поэтому
+        бит и есть единственный устойчивый идентификатор. Ветка, в которой сборка не
+        потратила ни очка, из списка убрана; сборка без деревьев убрана целиком
+      required: [spec, points]
+      properties:
+        spec:
           type: integer
-          description: сколько различных талантов изучено
+          enum: [1, 2]
+          description: бит specMask — 1 первая сборка, 2 вторая
+        points:
+          type: integer
+          description: сумма aowow_talents.rank строк этой сборки, то есть потраченные очки
         trees:
           type: array
           items:
@@ -783,7 +805,7 @@ components:
 
     TalentTree:
       type: object
-      required: [tab, spells]
+      required: [tab, points]
       properties:
         tab:
           type: integer
@@ -793,9 +815,9 @@ components:
         treeName:
           type: string
           description: имя ветки (Arms, Protection, ...); отсутствует при незнакомой паре
-        spells:
+        points:
           type: integer
-          description: сколько различных заклинаний этой ветки знает персонаж
+          description: очки, которые эта сборка потратила в этой ветке
       additionalProperties: false
 
     ListMeta:
