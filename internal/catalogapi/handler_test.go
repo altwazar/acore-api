@@ -97,6 +97,37 @@ func TestHandlerClassesAndGenders(t *testing.T) {
 	assert.Equal(t, Meta{Total: 2, Locale: "enUS"}, meta)
 }
 
+// The equipment dictionaries of stage 9: twenty slots and the full INVTYPE_* range,
+// the same code/name shape as the other plain dictionaries.
+func TestHandlerEquipmentDictionaries(t *testing.T) {
+	r := handlerRouter("enUS")
+
+	w := getRoute(r, PathEquipmentSlots)
+	require.Equal(t, http.StatusOK, w.Code)
+	body := decodeBody(t, w)
+	var slots []EntryDTO
+	require.NoError(t, json.Unmarshal(body["data"], &slots))
+	require.Len(t, slots, 20)
+	var meta Meta
+	require.NoError(t, json.Unmarshal(body["meta"], &meta))
+	assert.Equal(t, Meta{Total: 20, Locale: "enUS"}, meta)
+	assert.Equal(t, EntryDTO{Code: 0, Name: "Head"}, slots[0])
+	assert.Equal(t, EntryDTO{Code: 14, Name: "Back"}, slots[14])
+	assert.Equal(t, EntryDTO{Code: 19, Name: "Bag1"}, slots[19])
+
+	w = getRoute(r, PathInventoryTypes+"?locale=ruRU")
+	require.Equal(t, http.StatusOK, w.Code)
+	body = decodeBody(t, w)
+	var types []EntryDTO
+	require.NoError(t, json.Unmarshal(body["data"], &types))
+	require.Len(t, types, 29)
+	require.NoError(t, json.Unmarshal(body["meta"], &meta))
+	assert.Equal(t, Meta{Total: 29, Locale: "ruRU"}, meta)
+	assert.Equal(t, EntryDTO{Code: 0, Name: "NonEquip"}, types[0])
+	assert.Equal(t, EntryDTO{Code: 27, Name: "Quiver"}, types[27])
+	assert.Equal(t, EntryDTO{Code: 28, Name: "Relic"}, types[28])
+}
+
 func TestHandlerLocale(t *testing.T) {
 	// A valid locale only changes the meta echo: the names stay dictionary keys.
 	w := getRoute(handlerRouter("enUS"), PathRaces+"?locale=ruRU")

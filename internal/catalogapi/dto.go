@@ -1,7 +1,8 @@
 // Package catalogapi serves the enum dictionaries of internal/catalog over HTTP:
-// GET /api/v1/catalog/{races,classes,genders} (stage 6). The front-end builds its
-// filter selects from these lists (value = code, label = name), so the UI stops
-// hardcoding the reference data and matches the backend dictionary.
+// GET /api/v1/catalog/{races,classes,genders} (stage 6) and the equipment slot and
+// inventory type dictionaries (stage 9). The front-end builds its filter selects from
+// these lists (value = code, label = name), so the UI stops hardcoding the reference
+// data and matches the backend dictionary.
 //
 // The package lives next to catalog, not inside it: httpx already imports catalog
 // for the locale allowlist, and this HTTP layer imports httpx for the envelope and
@@ -22,7 +23,8 @@ type RaceDTO struct {
 	Faction string `json:"faction"`
 }
 
-// EntryDTO is one entry of the plain code/name dictionaries (classes, genders).
+// EntryDTO is one entry of the plain code/name dictionaries (classes, genders,
+// equipment slots, inventory types).
 type EntryDTO struct {
 	Code int    `json:"code"`
 	Name string `json:"name"`

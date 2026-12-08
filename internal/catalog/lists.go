@@ -61,3 +61,36 @@ func Genders() []GenderEntry {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Code < entries[j].Code })
 	return entries
 }
+
+// EquipmentSlotEntry is one worn-area slot: the code of character_inventory.slot inside
+// the equipment area and the dictionary key.
+type EquipmentSlotEntry struct {
+	Code uint8
+	Name string
+}
+
+// EquipmentSlots are the twenty worn-area slots sorted by code.
+func EquipmentSlots() []EquipmentSlotEntry {
+	entries := make([]EquipmentSlotEntry, 0, len(equipmentSlots))
+	for code, name := range equipmentSlots {
+		entries = append(entries, EquipmentSlotEntry{Code: code, Name: name})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Code < entries[j].Code })
+	return entries
+}
+
+// InventoryTypeEntry is one item_template.InventoryType code and the dictionary key.
+type InventoryTypeEntry struct {
+	Code uint8
+	Name string
+}
+
+// InventoryTypes are the twenty-nine inventory types sorted by code.
+func InventoryTypes() []InventoryTypeEntry {
+	entries := make([]InventoryTypeEntry, 0, len(inventoryTypes))
+	for code, name := range inventoryTypes {
+		entries = append(entries, InventoryTypeEntry{Code: code, Name: name})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Code < entries[j].Code })
+	return entries
+}

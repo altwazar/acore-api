@@ -10,9 +10,11 @@ import (
 
 // Routes of the reference dictionaries.
 const (
-	PathRaces   = "/api/v1/catalog/races"
-	PathClasses = "/api/v1/catalog/classes"
-	PathGenders = "/api/v1/catalog/genders"
+	PathRaces          = "/api/v1/catalog/races"
+	PathClasses        = "/api/v1/catalog/classes"
+	PathGenders        = "/api/v1/catalog/genders"
+	PathEquipmentSlots = "/api/v1/catalog/equipment-slots"
+	PathInventoryTypes = "/api/v1/catalog/inventory-types"
 )
 
 // Handler answers the catalog routes. defaultLocale comes from the config
@@ -32,6 +34,8 @@ func (h *Handler) Register(r gin.IRouter) {
 	r.GET(PathRaces, h.races)
 	r.GET(PathClasses, h.classes)
 	r.GET(PathGenders, h.genders)
+	r.GET(PathEquipmentSlots, h.equipmentSlots)
+	r.GET(PathInventoryTypes, h.inventoryTypes)
 }
 
 // parseLocale validates ?locale= like every other endpoint does; the answer is a
@@ -71,5 +75,23 @@ func (h *Handler) genders(c *gin.Context) {
 		return
 	}
 	data := h.service.Genders()
+	httpx.OK(c, http.StatusOK, data, Meta{Total: len(data), Locale: locale})
+}
+
+func (h *Handler) equipmentSlots(c *gin.Context) {
+	locale, ok := h.parseLocale(c)
+	if !ok {
+		return
+	}
+	data := h.service.EquipmentSlots()
+	httpx.OK(c, http.StatusOK, data, Meta{Total: len(data), Locale: locale})
+}
+
+func (h *Handler) inventoryTypes(c *gin.Context) {
+	locale, ok := h.parseLocale(c)
+	if !ok {
+		return
+	}
+	data := h.service.InventoryTypes()
 	httpx.OK(c, http.StatusOK, data, Meta{Total: len(data), Locale: locale})
 }

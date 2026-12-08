@@ -40,3 +40,24 @@ func (s *Service) Genders() []EntryDTO {
 	}
 	return out
 }
+
+// EquipmentSlots are the twenty worn-area slots of character_inventory (the codes the
+// equipment answer prints in slot/slotName).
+func (s *Service) EquipmentSlots() []EntryDTO {
+	entries := catalog.EquipmentSlots()
+	out := make([]EntryDTO, len(entries))
+	for i, e := range entries {
+		out[i] = EntryDTO{Code: int(e.Code), Name: e.Name}
+	}
+	return out
+}
+
+// InventoryTypes are the twenty-nine INVTYPE_* codes of item_template.InventoryType.
+func (s *Service) InventoryTypes() []EntryDTO {
+	entries := catalog.InventoryTypes()
+	out := make([]EntryDTO, len(entries))
+	for i, e := range entries {
+		out[i] = EntryDTO{Code: int(e.Code), Name: e.Name}
+	}
+	return out
+}
