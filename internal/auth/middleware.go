@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"log/slog"
+	"path"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -37,14 +38,22 @@ type PublicRoutes struct {
 // allows reports whether this path may be served without a token. The method is not part of
 // the decision: a public path reached with the wrong method is answered by gin with 405, and
 // there is nothing behind it to protect.
-func (p PublicRoutes) allows(path string) bool {
+//
+// The path is cleaned before it is compared. gin routes the raw path, so today
+// /api/v1/catalog/../characters finds no route and answers 404; but the allowlist must not be
+// the thing that depends on that. Reading it through path.Clean means a path that resolves to
+// a protected route is never let through the middleware, whatever a router or a proxy in front
+// of it decides to do with the dots. The public paths are static and clean already, so the
+// cleaning costs nothing.
+func (p PublicRoutes) allows(route string) bool {
+	route = path.Clean(route)
 	for _, exact := range p.Paths {
-		if path == exact {
+		if route == exact {
 			return true
 		}
 	}
 	for _, prefix := range p.Prefixes {
-		if strings.HasPrefix(path, prefix) {
+		if strings.HasPrefix(route, prefix) {
 			return true
 		}
 	}

@@ -76,6 +76,38 @@ func TestPublicRoutesAnswerWithoutAToken(t *testing.T) {
 	}
 }
 
+// The allowlist is read on the cleaned path, so a request cannot borrow the openness of a
+// public prefix by walking back out of it. gin routes the raw path and answers 404 for these,
+// but the middleware must not depend on that: whatever resolves to a protected route asks for
+// a token first, no matter what a router or a proxy in front of it does with the dots.
+func TestAllowlistIsReadOnTheCleanedPath(t *testing.T) {
+	public := PublicRoutes{
+		Paths:    []string{httpx.HealthPath, httpx.ReadyPath, TokenPath},
+		Prefixes: []string{"/api/v1/catalog/"},
+	}
+
+	for _, route := range []string{
+		"/api/v1/catalog/../characters",
+		"/api/v1/catalog/locales/../../characters",
+		"/api/v1/./characters",
+		"/api/v1/catalog/../../etc",
+	} {
+		assert.False(t, public.allows(route), "%s resolves to a protected route", route)
+	}
+	for _, route := range []string{
+		httpx.HealthPath, httpx.ReadyPath, TokenPath,
+		"/api/v1/catalog/guilds", "/api/v1/catalog//guilds", "/api/v1/catalog/locales/",
+	} {
+		assert.True(t, public.allows(route), "%s stays public", route)
+	}
+
+	engine := middlewareRouter(t, testTokens(t, testSecret, testIssuer, testTokenTTL))
+	for _, target := range []string{"/api/v1/catalog/../characters", "/api/v1/characters/.."} {
+		w := doRequest(t, engine, http.MethodGet, target, "")
+		assert.Equal(t, http.StatusUnauthorized, w.Code, "%s must demand a token", target)
+	}
+}
+
 // A 401 has to name the scheme and the body has to be the error format of the whole API, or
 // the front end parses two kinds of failure.
 func TestMissingTokenAnswers401WithAChallenge(t *testing.T) {
