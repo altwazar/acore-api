@@ -27,6 +27,7 @@ func richCardBase() CardBase {
 		CreationEpoch: 1774535324, Online: false, LogoutTime: 1774600000,
 		TimePlayed: 12345, LevelTime: 6789, Money: 134289,
 		TotalHonorPoints: 815, TodayHonorPoints: 393, TotalKills: 46, TodayKills: 17,
+		TalentGroupsCount: 2, ActiveTalentGroup: 1,
 		IsBot:         false,
 		GuildID:       pI32(21),
 		GuildName:     pStr("Restless Fools"),
@@ -170,6 +171,13 @@ func TestGetByIDAssemblesTheCard(t *testing.T) {
 	assert.Equal(t, int64(2), spec2.Trees[1].Points)
 	assert.Equal(t, int64(1), spec2.Trees[2].Points)
 
+	// The two talent group columns of the same row of characters: the fixture character
+	// has a second build and stands in it, and 2 is the second entry of specs.
+	assert.True(t, card.HasSecondBuild)
+	require.NotNil(t, card.ActiveSpec)
+	assert.Equal(t, 2, *card.ActiveSpec)
+	assert.Equal(t, card.Talents.Specs[1].Spec, *card.ActiveSpec)
+
 	assert.False(t, card.IsBot)
 	assert.Nil(t, card.BotType, "the account has no playerbots_account_type row")
 	assert.Nil(t, card.BotTypeName)
@@ -203,6 +211,8 @@ func TestGetByIDOmitsAbsentBlocks(t *testing.T) {
 
 	assert.True(t, card.Online)
 	assert.Nil(t, card.LastSeenAt, "logout_time zero is the server's no recorded logout, written as null")
+	assert.False(t, card.HasSecondBuild, "talentGroupsCount 1, the value every row of the roster carries")
+	assert.Nil(t, card.ActiveSpec, "with one build the group the character stands in says nothing")
 
 	require.NotNil(t, card.BotType)
 	assert.Equal(t, 2, *card.BotType)
@@ -266,6 +276,50 @@ func TestGetByIDTalentEmptyTreeAndBuild(t *testing.T) {
 	require.NotNil(t, card.Talents)
 	require.Len(t, card.Talents.Specs, 1, "the second bit never appears in these rows")
 	assert.Equal(t, 1, card.Talents.Specs[0].Spec)
+}
+
+// The two group fields of characters are not read off the talents block, so they answer
+// what the columns say even when the block and the columns disagree. Both shapes are
+// measured as possible: a second group may hold no points at all, and a character with two
+// groups may have learned nothing yet (11-active-spec.sql, 5).
+func TestGetByIDTalentGroups(t *testing.T) {
+	repo := &fakeRepository{
+		card: CardBase{
+			ID: 9, Name: "Merinna", Level: 80, Race: 4, Class: 5,
+			TalentGroupsCount: 2, ActiveTalentGroup: 1,
+		},
+		cardOK:     true,
+		talentRows: []TalentPointRow{{Tab: pU8(0), Spec1: 7}},
+	}
+
+	card, found, err := NewService(repo).GetByID(context.Background(), 9)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NotNil(t, card.Talents)
+	assert.True(t, card.HasSecondBuild)
+	require.NotNil(t, card.ActiveSpec)
+	assert.Equal(t, 2, *card.ActiveSpec)
+	assert.Len(t, card.Talents.Specs, 1, "the empty second group is not a spec entry")
+
+	// No talent rows at all: the block is absent, the two columns still answer, because
+	// they are a fact about the character and not about its talents.
+	repo.talentRows = nil
+	card, found, err = NewService(repo).GetByID(context.Background(), 9)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Nil(t, card.Talents)
+	assert.True(t, card.HasSecondBuild)
+	require.NotNil(t, card.ActiveSpec)
+	assert.Equal(t, 2, *card.ActiveSpec)
+
+	// The active group is a state that changes during play, so the same two groups
+	// answer the other index too - the field is the column plus one, not the first entry
+	// of specs.
+	repo.card.ActiveTalentGroup = 0
+	card, _, err = NewService(repo).GetByID(context.Background(), 9)
+	require.NoError(t, err)
+	require.NotNil(t, card.ActiveSpec)
+	assert.Equal(t, 1, *card.ActiveSpec)
 }
 
 func TestCardUnknownCharacter(t *testing.T) {

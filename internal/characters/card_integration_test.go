@@ -105,6 +105,12 @@ func TestIntegrationCardKeles(t *testing.T) {
 	assert.Equal(t, int64(2), card.Talents.Specs[1].Trees[1].Points)
 	assert.Equal(t, int64(1), card.Talents.Specs[1].Trees[2].Points)
 
+	// The fixture row is exported with talentGroupsCount 2 and activeTalentGroup 1, the
+	// only such row of the fixtures (11-active-spec.sql, 6).
+	assert.True(t, card.HasSecondBuild)
+	require.NotNil(t, card.ActiveSpec)
+	assert.Equal(t, 2, *card.ActiveSpec)
+
 	assert.False(t, card.IsBot)
 	assert.Nil(t, card.BotType, "a player account has no playerbots_account_type row")
 }
@@ -161,6 +167,8 @@ func TestIntegrationCardEmptyCharacter(t *testing.T) {
 		assert.NotContainsf(t, raw, key, "%s must be absent for a character without that data", key)
 	}
 	assert.Contains(t, raw, "skills")
+	assert.Contains(t, raw, "hasSecondBuild", "the talent group columns of characters exist for every row")
+	assert.NotContains(t, raw, "activeSpec", "one talent group says nothing about an active one")
 	require.Contains(t, raw, "lastSeenAt")
 	assert.IsTypef(t, "", raw["lastSeenAt"], "the fixtures record a logout for every character: %v", raw["lastSeenAt"])
 }
@@ -252,6 +260,11 @@ func TestIntegrationCardThreeTeams(t *testing.T) {
 	assert.Equal(t, 2, card.Talents.Specs[0].Trees[1].Tab)
 	assert.Equal(t, "Unholy", *card.Talents.Specs[0].Trees[1].TreeName)
 	assert.Equal(t, int64(18), card.Talents.Specs[0].Trees[1].Points)
+
+	// His row carries one talent group, so hasSecondBuild is false and activeSpec is
+	// absent - the state of all 2507 characters of the roster and of 57 of 58 fixtures.
+	assert.False(t, card.HasSecondBuild)
+	assert.Nil(t, card.ActiveSpec)
 }
 
 // 112 Idonleron has ratings in two brackets and one team, and the team's bracket is one

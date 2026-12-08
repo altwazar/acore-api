@@ -177,7 +177,8 @@ func TestHandlerCardJSONContract(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body["data"], &raw))
 	for _, key := range []string{"id", "name", "level", "race", "raceName", "faction",
 		"creationDate", "online", "lastSeenAt", "timePlayedSeconds", "levelTimeSeconds",
-		"moneyCopper", "pvp", "achievements", "guild", "arena", "skills", "talents", "isBot"} {
+		"moneyCopper", "pvp", "achievements", "guild", "arena", "skills", "talents",
+		"hasSecondBuild", "activeSpec", "isBot"} {
 		assert.Contains(t, raw, key)
 	}
 	assert.NotContains(t, raw, "botType", "the account has no playerbots_account_type row")
