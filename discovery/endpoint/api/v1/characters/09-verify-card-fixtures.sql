@@ -124,6 +124,17 @@ SELECT c.guid, c.name
  WHERE EXISTS (SELECT 1 FROM acore_characters.character_arena_stats AS s WHERE s.guid = c.guid)
    AND NOT EXISTS (SELECT 1 FROM acore_characters.arena_team_member AS m WHERE m.guid = c.guid);
 
+--    The talent group columns of characters, which the card answers as hasSecondBuild and
+--    activeSpec. Expected on the test database: 1 character with two groups (2507, and he
+--    stands in the second one), 57 with one group standing in the first, 0 rows that break
+--    the engine invariant activeTalentGroup < talentGroupsCount. On the research database
+--    the same four counts are 0, 2507, 0, 0 (11-active-spec.sql, 2 and 7).
+SELECT SUM(talentGroupsCount > 1) AS with_second_build,
+       SUM(talentGroupsCount = 1) AS one_group,
+       SUM(activeTalentGroup >= talentGroupsCount) AS active_out_of_range,
+       SUM(activeTalentGroup > 0) AS standing_in_second_group
+  FROM acore_characters.characters;
+
 --    botType: 35 accounts of type 1 (RNDbot) and 1 of type 2 (AddClass, account 51 of
 --    506 Amaneia). Expected: 50 characters with botType 1, 1 with botType 2; the 7 player
 --    characters get NULL through the LEFT JOIN although isBot is false.
@@ -137,13 +148,16 @@ SELECT p.account_type, COUNT(*) AS characters
 --    2507 Keles: leader of guild 21 (rank 0, "Guild Master", guild_is_leader 1), bot_type
 --    NULL, 30 achievements / 300 points, 34 skills, talents in three trees of two builds
 --    (build 1: Holy 7, Protection 5, Retribution 16 = 28 points; build 2: 10, 2, 1 = 13;
---    the shape and its synthetic rows are 10-talent-points.sql, 9), no arena at all, honor
+--    the shape and its synthetic rows are 10-talent-points.sql, 9), and his row is the one
+--    fixture with talentGroupsCount 2 / activeTalentGroup 1, so his card answers
+--    hasSecondBuild true and activeSpec 2 (11-active-spec.sql, 6), no arena at all, honor
 --    815 (393 today), kills 46 (17 today), money 134289 copper, creation epoch
 --    1774535324 = 2026-03-26T14:28:44Z.
 PREPARE card_base FROM
   'SELECT c.guid AS id, c.name, c.level, c.race, c.class, UNIX_TIMESTAMP(c.creation_date) AS creation_ts,
           c.online, c.logout_time, c.money, c.totalHonorPoints, c.todayHonorPoints,
           c.totalKills, c.todayKills,
+          c.talentGroupsCount, c.activeTalentGroup,
           (a.username LIKE ''rndbot%'') AS is_bot, p.account_type AS bot_type,
           gm.guildid, g.name AS guild_name, gm.rank, gr.rname, (g.leaderguid = c.guid) AS is_leader
      FROM acore_characters.characters AS c
