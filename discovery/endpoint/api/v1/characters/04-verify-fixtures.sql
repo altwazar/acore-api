@@ -163,9 +163,15 @@ SELECT COUNT(*) AS guild_999_members FROM acore_characters.guild_member WHERE gu
 --    The salt and the verifier of the accounts are all zero bytes, the session key is NULL, the
 --    mail addresses are empty, the two IP columns are the loopback address, the guild text fields
 --    and the officer notes of the members are empty strings.
+--
+--    The zero-hash check covers the exported accounts only (ids below 9000). The auth fixtures of
+--    testdata/seed/15-account-auth.sql start at 9001 and carry real SRP6 pairs on purpose: the
+--    login endpoint cannot be checked against a zeroed hash. Their own check is
+--    discovery/endpoint/api/v1/auth/02-verify-auth-fixtures.sql.
 SELECT 'salt or verifier with a non zero byte' AS check_name, COUNT(*) AS bad
   FROM acore_auth.account
- WHERE HEX(salt) <> REPEAT('00', LENGTH(salt)) OR HEX(verifier) <> REPEAT('00', LENGTH(verifier))
+ WHERE id < 9000
+   AND (HEX(salt) <> REPEAT('00', LENGTH(salt)) OR HEX(verifier) <> REPEAT('00', LENGTH(verifier)))
 UNION ALL
 SELECT 'account with a session key', COUNT(*) FROM acore_auth.account WHERE session_key IS NOT NULL
 UNION ALL
