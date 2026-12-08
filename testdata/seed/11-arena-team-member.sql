@@ -3,6 +3,9 @@
 -- the rows are listed in testdata/seed/manifest.tsv, see testdata/seed/README.md.
 -- Password hashes, e-mail addresses and client IPs of acore_auth.account are
 -- replaced by constants, player notes and engine blobs are not exported.
+-- A few columns are exported as an expression instead of the stored value: the
+-- talent group columns of 2507, so that the row agrees with the synthesized
+-- second talent build. scripts/make-seed.sh says why.
 -- The session time zone is pinned: timestamps are exported as UTC text and must be
 -- read back as UTC, otherwise the import shifts creation_date and joindate.
 SET SESSION time_zone = '+00:00';

@@ -72,6 +72,6 @@ character	2503	Testlure - player, BloodElf Priest, level 1, female, no guild, ac
 character	2504	Attakone - player, BloodElf Warlock, level 10, male, guild 21, rank 1, 7 seeded member(s), account 251 has 3 seeded characters, 0 talents
 character	2505	Lurleen - player, BloodElf Hunter, level 9, female, guild 21, rank 1, 7 seeded member(s), account 252 has 3 seeded characters, 0 talents
 character	2506	Altwazar - player, BloodElf Mage, level 21, male, guild 21, rank 1, 7 seeded member(s), account 251 has 3 seeded characters, 5 talents
-character	2507	Keles - player, BloodElf Paladin, level 31, male, guild 21, rank 0, 7 seeded member(s), account 251 has 3 seeded characters, 9 talents + 7 synthesized for the two-build shape
+character	2507	Keles - player, BloodElf Paladin, level 31, male, guild 21, rank 0, 7 seeded member(s), account 251 has 3 seeded characters, 9 talents + 7 synthesized for the two-build shape, talentGroupsCount/activeTalentGroup exported as 2/1 for it
 character	2508	Delena - player, BloodElf Paladin, level 31, female, guild 21, rank 1, 7 seeded member(s), account 252 has 3 seeded characters, 7 talents
 account	254	ADMIN - account without characters, negative case for the joins

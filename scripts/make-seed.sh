@@ -125,6 +125,9 @@ BEGIN {
   print "-- the rows are listed in testdata/seed/manifest.tsv, see testdata/seed/README.md."
   print "-- Password hashes, e-mail addresses and client IPs of acore_auth.account are"
   print "-- replaced by constants, player notes and engine blobs are not exported."
+  print "-- A few columns are exported as an expression instead of the stored value: the"
+  print "-- talent group columns of 2507, so that the row agrees with the synthesized"
+  print "-- second talent build. scripts/make-seed.sh says why."
   print "-- The session time zone is pinned: timestamps are exported as UTC text and must be"
   print "-- read back as UTC, otherwise the import shifts creation_date and joindate."
   print "SET SESSION time_zone = '+00:00';"
@@ -244,8 +247,16 @@ export_table 01-account.sql acore_auth account \
 # counters are card-only). taximask and innTriggerId are NOT NULL without a default, so
 # they get constants; exploredZones/equipmentCache/knownTitles/deleteInfos_* are left
 # NULL on purpose (they are not exposed by the API yet).
+#
+# The two talent group columns are an expression for 2507 only. This seed synthesizes his
+# second talent build in 06-character-talent.sql, and the engine cannot store one for a
+# character whose talentGroupsCount is 1 - the two columns of the row would contradict the
+# seven rows below it. They are also what the card reads as hasSecondBuild and activeSpec,
+# so the case has to exist in the fixtures (discovery/endpoint/api/v1/characters/11-active-spec.sql, 6).
+# Every other character keeps the exported value, and on this server that value is 1 and 0
+# for every row of the roster.
 export_table 02-characters.sql acore_characters characters \
-  "guid:n; account:n; name:q; race:n; class:n; gender:n; level:n; xp:n; money:n; map:n; position_x:n; position_y:n; position_z:n; orientation:n; zone:n; online:n; totaltime:n; leveltime:n; logout_time:n; arenaPoints:n; totalHonorPoints:n; todayHonorPoints:n; totalKills:n; todayKills:n; skin:n; face:n; hairStyle:n; hairColor:n; facialStyle:n; talentGroupsCount:n; activeTalentGroup:n; creation_date:q; taximask:c: ''; innTriggerId:c: 0" \
+  "guid:n; account:n; name:q; race:n; class:n; gender:n; level:n; xp:n; money:n; map:n; position_x:n; position_y:n; position_z:n; orientation:n; zone:n; online:n; totaltime:n; leveltime:n; logout_time:n; arenaPoints:n; totalHonorPoints:n; todayHonorPoints:n; totalKills:n; todayKills:n; skin:n; face:n; hairStyle:n; hairColor:n; facialStyle:n; talentGroupsCount:n:IF(guid = 2507, 2, talentGroupsCount); activeTalentGroup:n:IF(guid = 2507, 1, activeTalentGroup); creation_date:q; taximask:c: ''; innTriggerId:c: 0" \
   "guid IN ($CHAR_IN)" \
   "guid"
 
