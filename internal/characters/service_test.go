@@ -30,7 +30,7 @@ type fakeRepository struct {
 	brackets   []ArenaBracketRow
 	ach        AchievementsRow
 	skillRows  []SkillRow
-	talentRows []TalentTreeRow
+	talentRows []TalentPointRow
 	lastID     int32  // guid of the last card call
 	lastName   string // name of the last card call
 }
@@ -80,7 +80,7 @@ func (f *fakeRepository) Skills(ctx context.Context, id int32) ([]SkillRow, erro
 	return f.skillRows, f.err
 }
 
-func (f *fakeRepository) TalentTrees(ctx context.Context, id int32) ([]TalentTreeRow, error) {
+func (f *fakeRepository) TalentPoints(ctx context.Context, id int32) ([]TalentPointRow, error) {
 	f.lastID = id
 	return f.talentRows, f.err
 }

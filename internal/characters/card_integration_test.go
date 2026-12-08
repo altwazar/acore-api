@@ -80,14 +80,30 @@ func TestIntegrationCardKeles(t *testing.T) {
 	}
 
 	require.NotNil(t, card.Talents)
-	assert.Equal(t, int64(9), card.Talents.Total)
-	require.Len(t, card.Talents.Trees, 2)
-	assert.Equal(t, 1, card.Talents.Trees[0].Tab)
-	assert.Equal(t, "Protection", *card.Talents.Trees[0].TreeName)
-	assert.Equal(t, int64(1), card.Talents.Trees[0].Spells)
-	assert.Equal(t, 2, card.Talents.Trees[1].Tab)
-	assert.Equal(t, "Retribution", *card.Talents.Trees[1].TreeName)
-	assert.Equal(t, int64(8), card.Talents.Trees[1].Spells)
+	// The fixtures keep one build in the real rows and synthesize a second one on this
+	// character (testdata/seed/README.md), so the card shows both: 28 points in build 1
+	// and 13 in build 2, spread over the same three paladin trees. The numbers are the
+	// ones 09-verify-card-fixtures.sql checks.
+	require.Len(t, card.Talents.Specs, 2)
+	assert.Equal(t, 1, card.Talents.Specs[0].Spec)
+	assert.Equal(t, int64(28), card.Talents.Specs[0].Points)
+	require.Len(t, card.Talents.Specs[0].Trees, 3)
+	assert.Equal(t, 0, card.Talents.Specs[0].Trees[0].Tab)
+	assert.Equal(t, "Holy", *card.Talents.Specs[0].Trees[0].TreeName)
+	assert.Equal(t, int64(7), card.Talents.Specs[0].Trees[0].Points)
+	assert.Equal(t, 1, card.Talents.Specs[0].Trees[1].Tab)
+	assert.Equal(t, "Protection", *card.Talents.Specs[0].Trees[1].TreeName)
+	assert.Equal(t, int64(5), card.Talents.Specs[0].Trees[1].Points)
+	assert.Equal(t, 2, card.Talents.Specs[0].Trees[2].Tab)
+	assert.Equal(t, "Retribution", *card.Talents.Specs[0].Trees[2].TreeName)
+	assert.Equal(t, int64(16), card.Talents.Specs[0].Trees[2].Points)
+
+	assert.Equal(t, 2, card.Talents.Specs[1].Spec)
+	assert.Equal(t, int64(13), card.Talents.Specs[1].Points)
+	require.Len(t, card.Talents.Specs[1].Trees, 3)
+	assert.Equal(t, int64(10), card.Talents.Specs[1].Trees[0].Points)
+	assert.Equal(t, int64(2), card.Talents.Specs[1].Trees[1].Points)
+	assert.Equal(t, int64(1), card.Talents.Specs[1].Trees[2].Points)
 
 	assert.False(t, card.IsBot)
 	assert.Nil(t, card.BotType, "a player account has no playerbots_account_type row")
@@ -222,6 +238,20 @@ func TestIntegrationCardThreeTeams(t *testing.T) {
 	assert.Equal(t, 1276, card.Arena.Brackets[1].Mmr)
 	assert.Equal(t, 1500, card.Arena.Brackets[1].MaxMmr)
 	assert.Equal(t, 1976, card.Arena.Brackets[2].Mmr)
+
+	// The same character is the single build case of the talents block: one entry for the
+	// TAB_1 bit, and the Blood tree is absent because he spent no points there.
+	require.NotNil(t, card.Talents)
+	require.Len(t, card.Talents.Specs, 1)
+	assert.Equal(t, 1, card.Talents.Specs[0].Spec)
+	assert.Equal(t, int64(71), card.Talents.Specs[0].Points)
+	require.Len(t, card.Talents.Specs[0].Trees, 2)
+	assert.Equal(t, 1, card.Talents.Specs[0].Trees[0].Tab)
+	assert.Equal(t, "Frost", *card.Talents.Specs[0].Trees[0].TreeName)
+	assert.Equal(t, int64(53), card.Talents.Specs[0].Trees[0].Points)
+	assert.Equal(t, 2, card.Talents.Specs[0].Trees[1].Tab)
+	assert.Equal(t, "Unholy", *card.Talents.Specs[0].Trees[1].TreeName)
+	assert.Equal(t, int64(18), card.Talents.Specs[0].Trees[1].Points)
 }
 
 // 112 Idonleron has ratings in two brackets and one team, and the team's bracket is one

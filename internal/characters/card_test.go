@@ -17,9 +17,9 @@ func pStr(v string) *string { return &v }
 
 // richCardBase is the fixture character Keles, guid 2507 of testdata/seed: a level 31
 // Blood Elf paladin, the guild master of guild 21 "Restless Fools", with achievements,
-// arena ratings in three brackets and talents in two trees. The numbers are the ones
-// 09-verify-card-fixtures.sql checks against the seeded test database, so the unit
-// assembly and the integration answer describe the same card.
+// arena ratings in three brackets and talents in three trees of two builds. The numbers
+// are the ones 09-verify-card-fixtures.sql checks against the seeded test database, so the
+// unit assembly and the integration answer describe the same card.
 func richCardBase() CardBase {
 	return CardBase{
 		ID: 2507, Name: "Keles", Level: 31, Gender: 1, Race: 10, Class: 2,
@@ -63,10 +63,11 @@ func richFake() *fakeRepository {
 			{Skill: 183, Value: 1, Max: 1},
 			{Skill: 9999, Value: 1, Max: 1},
 		},
-		talentRows: []TalentTreeRow{
-			{Tab: pU8(1), Spells: 8},
-			{Tab: pU8(2), Spells: 1},
-			{Spells: 3}, // the reference miss bucket: counted, named by no tree
+		talentRows: []TalentPointRow{
+			{Tab: pU8(0), Spec1: 7, Spec2: 10},
+			{Tab: pU8(1), Spec1: 5, Spec2: 2},
+			{Tab: pU8(2), Spec1: 16, Spec2: 1},
+			{}, // the reference miss bucket: no tree, no rank, so no points either
 		},
 	}
 }
@@ -146,12 +147,28 @@ func TestGetByIDAssemblesTheCard(t *testing.T) {
 	assert.Nil(t, card.Skills[6].CategoryName)
 
 	require.NotNil(t, card.Talents)
-	assert.Equal(t, int64(12), card.Talents.Total, "the reference miss bucket is counted in the total")
-	require.Len(t, card.Talents.Trees, 2)
-	assert.Equal(t, 1, card.Talents.Trees[0].Tab)
-	assert.Equal(t, "Protection", *card.Talents.Trees[0].TreeName)
-	assert.Equal(t, int64(8), card.Talents.Trees[0].Spells)
-	assert.Equal(t, "Retribution", *card.Talents.Trees[1].TreeName)
+	// Two builds, the trees of each in tab order, and the reference miss bucket left out.
+	require.Len(t, card.Talents.Specs, 2)
+	spec1, spec2 := card.Talents.Specs[0], card.Talents.Specs[1]
+	assert.Equal(t, 1, spec1.Spec)
+	assert.Equal(t, int64(28), spec1.Points)
+	require.Len(t, spec1.Trees, 3)
+	assert.Equal(t, 0, spec1.Trees[0].Tab)
+	assert.Equal(t, "Holy", *spec1.Trees[0].TreeName)
+	assert.Equal(t, int64(7), spec1.Trees[0].Points)
+	assert.Equal(t, 1, spec1.Trees[1].Tab)
+	assert.Equal(t, "Protection", *spec1.Trees[1].TreeName)
+	assert.Equal(t, int64(5), spec1.Trees[1].Points)
+	assert.Equal(t, 2, spec1.Trees[2].Tab)
+	assert.Equal(t, "Retribution", *spec1.Trees[2].TreeName)
+	assert.Equal(t, int64(16), spec1.Trees[2].Points)
+
+	assert.Equal(t, 2, spec2.Spec)
+	assert.Equal(t, int64(13), spec2.Points)
+	require.Len(t, spec2.Trees, 3)
+	assert.Equal(t, int64(10), spec2.Trees[0].Points)
+	assert.Equal(t, int64(2), spec2.Trees[1].Points)
+	assert.Equal(t, int64(1), spec2.Trees[2].Points)
 
 	assert.False(t, card.IsBot)
 	assert.Nil(t, card.BotType, "the account has no playerbots_account_type row")
@@ -203,7 +220,7 @@ func TestGetByIDRatingsWithoutTeam(t *testing.T) {
 		brackets:   []ArenaBracketRow{{Slot: 0, Mmr: 1082, MaxMmr: 1500}},
 		ach:        AchievementsRow{Count: 120, Points: 1200},
 		skillRows:  []SkillRow{{Skill: 43, Value: 1, Max: 1}},
-		talentRows: []TalentTreeRow{{Spells: 4}},
+		talentRows: []TalentPointRow{{}},
 	}
 
 	card, found, err := NewService(repo).GetByID(context.Background(), 9)
@@ -214,11 +231,41 @@ func TestGetByIDRatingsWithoutTeam(t *testing.T) {
 	require.Len(t, card.Arena.Brackets, 1)
 	assert.Equal(t, "2v2", *card.Arena.Brackets[0].Bracket)
 
-	// A talent row whose spell the reference does not name leaves the block with a
-	// total and no trees.
+	// A talent row whose spell the reference does not name has no tab and, with no rank,
+	// no points either, so there is nothing to report and the block is absent. Measured,
+	// the roster has no such row (10-talent-points.sql, 8).
+	assert.Nil(t, card.Talents)
+}
+
+// A build that spends nothing in a tree loses that tree, and a build that spends nothing
+// anywhere loses itself: an empty tree or an empty build says nothing about the character.
+// These are shapes of the two sums, so they are tested here rather than in the fixtures.
+func TestGetByIDTalentEmptyTreeAndBuild(t *testing.T) {
+	repo := &fakeRepository{
+		card:       CardBase{ID: 9, Name: "Merinna", Level: 80, Race: 4, Class: 5},
+		cardOK:     true,
+		talentRows: []TalentPointRow{{Tab: pU8(0), Spec1: 7, Spec2: 4}, {Tab: pU8(1), Spec1: 5}},
+	}
+
+	card, found, err := NewService(repo).GetByID(context.Background(), 9)
+	require.NoError(t, err)
+	require.True(t, found)
 	require.NotNil(t, card.Talents)
-	assert.Equal(t, int64(4), card.Talents.Total)
-	assert.Nil(t, card.Talents.Trees)
+	require.Len(t, card.Talents.Specs, 2)
+	assert.Equal(t, int64(12), card.Talents.Specs[0].Points)
+	require.Len(t, card.Talents.Specs[0].Trees, 2)
+	assert.Equal(t, int64(4), card.Talents.Specs[1].Points)
+	require.Len(t, card.Talents.Specs[1].Trees, 1, "the tree its build spent nothing on is left out")
+	assert.Equal(t, 0, card.Talents.Specs[1].Trees[0].Tab)
+
+	// The same character with only one build's points: one entry, not an empty second one.
+	repo.talentRows = []TalentPointRow{{Tab: pU8(0), Spec1: 7}}
+	card, found, err = NewService(repo).GetByID(context.Background(), 9)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NotNil(t, card.Talents)
+	require.Len(t, card.Talents.Specs, 1, "the second bit never appears in these rows")
+	assert.Equal(t, 1, card.Talents.Specs[0].Spec)
 }
 
 func TestCardUnknownCharacter(t *testing.T) {
