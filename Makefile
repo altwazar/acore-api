@@ -33,9 +33,14 @@ fmt:
 vet:
 	$(GO) vet ./...
 
+# go mod tidy -diff is a gate, not a fix: a direct import hidden as // indirect is a
+# dependency bookkeeping error, and it reappears every time a package is added without
+# tidying (jwt and limiter both did).
 lint: vet
 	@out=$$(gofmt -l .); \
 	if [ -n "$$out" ]; then echo "gofmt нужны правки:"; echo "$$out"; exit 1; fi
+	@tidy=$$(go mod tidy -diff); \
+	if [ -n "$$tidy" ]; then echo "go.mod не прибран, запусти go mod tidy:"; echo "$$tidy"; exit 1; fi
 
 test:
 	$(GO) test ./...
