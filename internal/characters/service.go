@@ -354,7 +354,7 @@ func (s *Service) build(ctx context.Context, base CardBase) (*Detail, bool, erro
 	if err != nil {
 		return nil, false, err
 	}
-	talentRows, err := s.repo.TalentTrees(ctx, base.ID)
+	talentRows, err := s.repo.TalentPoints(ctx, base.ID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -518,23 +518,49 @@ func skillRank(category uint8, ok bool) int {
 	return int(category)
 }
 
-// toTalents counts the learned spells and splits them by tree. A row with a nil tab is
-// the reference miss bucket: its spells are counted in total but named by no tree, which
-// is why total can be larger than the sum of the trees. The block itself is absent when
-// the character has no talent rows at all.
-func toTalents(class uint8, rows []TalentTreeRow) *Talents {
-	if len(rows) == 0 {
+// toTalents turns the per-tree sums into the character's builds. The two groups are the
+// TAB_1 and TAB_2 bits of specMask, which the query returns as one column each, so a
+// build appears as soon as some tree has points in its column: a build no talent row
+// belongs to has no column with a non-zero sum. A tree where a build spent nothing is
+// left out of that build, and a build with no trees is left out of the block; the block
+// itself is absent when the character has no talent rows at all. Rows of the reference
+// miss bucket (a nil tab) name no tree and carry no points, so they can name no build -
+// the measured roster has none of them.
+func toTalents(class uint8, rows []TalentPointRow) *Talents {
+	talents := &Talents{}
+	for _, bit := range talentSpecBits {
+		spec := TalentSpec{Spec: bit}
+		for _, row := range rows {
+			if row.Tab == nil {
+				continue
+			}
+			points := specPoints(row, bit)
+			if points == 0 {
+				continue
+			}
+			tree := TalentTree{Tab: int(*row.Tab), Points: points}
+			tree.TreeName = namePtr(catalog.TalentTreeName(class, *row.Tab))
+			spec.Trees = append(spec.Trees, tree)
+			spec.Points += points
+		}
+		if len(spec.Trees) > 0 {
+			talents.Specs = append(talents.Specs, spec)
+		}
+	}
+	if len(talents.Specs) == 0 {
 		return nil
 	}
-	talents := &Talents{}
-	for _, row := range rows {
-		talents.Total += row.Spells
-		if row.Tab == nil {
-			continue
-		}
-		tree := TalentTree{Tab: int(*row.Tab), Spells: row.Spells}
-		tree.TreeName = namePtr(catalog.TalentTreeName(class, *row.Tab))
-		talents.Trees = append(talents.Trees, tree)
-	}
 	return talents
+}
+
+// talentSpecBits lists the two talent groups in the order the block reports them: the
+// TAB_1 bit first, then TAB_2.
+var talentSpecBits = []int{1, 2}
+
+// specPoints picks the column of one group out of a tree row.
+func specPoints(row TalentPointRow, bit int) int64 {
+	if bit == 2 {
+		return row.Spec2
+	}
+	return row.Spec1
 }

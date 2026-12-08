@@ -18,12 +18,14 @@
 --     The route validates ^[A-Za-z]{1,12}$ before these run, so an unknown name is a
 --     plain :one miss, i.e. 404.
 --
--- achievements and talent trees are the only blocks that read the aowow reference,
--- and they read numbers only (points, tab) - the texts of the card come from the Go
--- dictionaries in internal/catalog (08-dictionaries.sql). The aowow achievement join
--- is LEFT so an id the reference does not know still counts towards the total; the
--- talent join counts COUNT(DISTINCT t.spell) because the reference keeps one row per
--- (spell, rank), and that guard makes a hypothetical extra rank row harmless.
+-- achievements and talent points are the only blocks that read the aowow reference,
+-- and they read numbers only (points, tab, rank) - the texts of the card come from the
+-- Go dictionaries in internal/catalog (08-dictionaries.sql). The aowow achievement join
+-- is LEFT so an id the reference does not know still counts towards the total. The
+-- talent join splits the rank sum over the two talent group bits of specMask instead of
+-- grouping by its value: one row can belong to both builds (the engine ORs the group bit
+-- into the existing row), so mask 3 is not a third spec
+-- (discovery/endpoint/api/v1/characters/10-talent-points.sql, 3 and 7).
 --
 -- Two places where the text here is wider than the prepared statements of 07-card.sql,
 -- both only so that the generated Go can name the column:
@@ -118,8 +120,10 @@ SELECT s.skill, s.value, s.max
  WHERE s.guid = ?
  ORDER BY s.skill;
 
--- name: ListCharacterTalentTrees :many
-SELECT a.tab, COUNT(DISTINCT t.spell) AS total
+-- name: ListCharacterTalentPoints :many
+SELECT a.tab,
+       CAST(COALESCE(SUM(CASE WHEN t.specMask & 1 THEN a.`rank` END), 0) AS SIGNED) AS spec1_points,
+       CAST(COALESCE(SUM(CASE WHEN t.specMask & 2 THEN a.`rank` END), 0) AS SIGNED) AS spec2_points
   FROM acore_characters.character_talent AS t
   LEFT JOIN aowow.aowow_talents AS a ON a.spell = t.spell
  WHERE t.guid = ?

@@ -150,20 +150,31 @@ type Skill struct {
 	Max          int     `json:"max"`
 }
 
-// TalentTree is one learned tree: the tab number inside the character's class and
-// how many distinct spells of that tree the character knows. treeName comes from the
-// (class, tab) dictionary; the whole Talents block is absent when the character has
-// no talent rows at all.
+// TalentTree is one tree of one specialization: the tab number inside the character's
+// class, the dictionary name of that tree, and the points the specialization has spent
+// in it. Trees where it spent nothing are left out.
 type TalentTree struct {
 	Tab      int     `json:"tab"`
 	TreeName *string `json:"treeName,omitempty"`
-	Spells   int64   `json:"spells"`
+	Points   int64   `json:"points"`
 }
 
-// Talents is the talent block: total distinct spells learned and the split by tree.
-// total counts every talent row including spells the reference does not know (those
-// simply contribute no tree), so total can exceed the sum of the trees.
+// TalentSpec is one talent group (build) of the character: its total spent points and
+// the trees they stand in. spec is the bit of character_talent.specMask - 1 for the
+// first group, 2 for the second. The roster stores no name for a group and the engine
+// numbers them from 0 in character_action, so the bit is the only stable identifier;
+// the same character's two builds are therefore spec 1 and spec 2.
+type TalentSpec struct {
+	Spec   int          `json:"spec"`
+	Points int64        `json:"points"`
+	Trees  []TalentTree `json:"trees,omitempty"`
+}
+
+// Talents is the talent block: the builds of the character and the points each has
+// invested per tree. A build with no points, and the whole block for a character
+// without talent rows, are absent rather than empty; unspent points are not reported,
+// because the split of a remainder between two builds is undefined (and one build is
+// all this roster stores anyway).
 type Talents struct {
-	Total int64        `json:"total"`
-	Trees []TalentTree `json:"trees,omitempty"`
+	Specs []TalentSpec `json:"specs"`
 }

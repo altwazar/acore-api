@@ -65,7 +65,7 @@ type Repository interface {
 	ArenaBrackets(ctx context.Context, id int32) ([]ArenaBracketRow, error)
 	Achievements(ctx context.Context, id int32) (AchievementsRow, error)
 	Skills(ctx context.Context, id int32) ([]SkillRow, error)
-	TalentTrees(ctx context.Context, id int32) ([]TalentTreeRow, error)
+	TalentPoints(ctx context.Context, id int32) ([]TalentPointRow, error)
 }
 
 // CardBase is the base row of the card: everything one row of characters (joined with
@@ -135,12 +135,15 @@ type SkillRow struct {
 	Max   int
 }
 
-// TalentTreeRow is one talent tree of the character. Tab is nil when the group is
-// the LEFT JOIN miss bucket: talent rows whose spell the reference does not know,
-// counted in the total but belonging to no tree.
-type TalentTreeRow struct {
-	Tab    *uint8
-	Spells int64
+// TalentPointRow is one talent tree of the character and the points each of the two
+// talent groups has spent in it, summed over aowow_talents.rank. The two columns are
+// the TAB_1 and TAB_2 bits of specMask, so one row of storage can feed both sums.
+// Tab is nil for the LEFT JOIN miss bucket: talent rows whose spell the reference does
+// not know, which have no tree and, with no rank, no points either.
+type TalentPointRow struct {
+	Tab   *uint8
+	Spec1 int64
+	Spec2 int64
 }
 
 // sqlcRepository implements Repository with the queries generated from
@@ -588,22 +591,22 @@ func (r *sqlcRepository) Skills(ctx context.Context, id int32) ([]SkillRow, erro
 	return out, nil
 }
 
-// TalentTrees reads the tree sizes. A NULL tab is the bucket of talent rows whose
-// spell the aowow reference does not know; it stays a row of its own so the service
-// can count it in the total without naming a tree.
-func (r *sqlcRepository) TalentTrees(ctx context.Context, id int32) ([]TalentTreeRow, error) {
-	rows, err := r.q.ListCharacterTalentTrees(ctx, uint32(id))
+// TalentPoints reads the points per tree and per talent group. A NULL tab is the bucket
+// of talent rows whose spell the aowow reference does not know: it has no tree and
+// contributes no points, and the service drops it.
+func (r *sqlcRepository) TalentPoints(ctx context.Context, id int32) ([]TalentPointRow, error) {
+	rows, err := r.q.ListCharacterTalentPoints(ctx, uint32(id))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]TalentTreeRow, 0, len(rows))
+	out := make([]TalentPointRow, 0, len(rows))
 	for _, row := range rows {
 		var tab *uint8
 		if row.Tab.Valid {
 			v := uint8(row.Tab.Int16)
 			tab = &v
 		}
-		out = append(out, TalentTreeRow{Tab: tab, Spells: row.Total})
+		out = append(out, TalentPointRow{Tab: tab, Spec1: row.Spec1Points, Spec2: row.Spec2Points})
 	}
 	return out, nil
 }
