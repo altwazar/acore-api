@@ -130,6 +130,8 @@ CI нет, всё локально через Makefile.
 - Клиент API - по-английски: `detail` в `problem+json`, `error_description` в
   `WWW-Authenticate`, тексты `ParsePagination`/`ParseSort`/`ParseLocale` и других ошибок
   валидации, которые handler отдаёт в `detail`. `title` - стандартные reason-фразы HTTP.
+  Это проверяют тесты (`NotRegexp` по `detail` и по challenge-константам), поэтому новую
+  ошибку HTTP-слоя пишут сразу по-английски, а русскую формулировку - в лог рядом.
 - Процесс и разработчик - по-русски, на английский не переводится: тексты `--help` и флагов
   cli, ошибки запуска и настройки, логи slog, сообщения shell-скриптов и Makefile,
   assert-тексты testify и skip-сообщения тестов.

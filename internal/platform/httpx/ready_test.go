@@ -69,6 +69,7 @@ func TestReadyzUnavailableIsProblem(t *testing.T) {
 	require.Equal(t, "Service Unavailable", body.Title)
 	require.Equal(t, http.StatusServiceUnavailable, body.Status)
 	require.NotEmpty(t, body.Detail)
+	require.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", body.Detail, "detail is the API client's language")
 	require.Equal(t, ReadyPath, body.Instance)
 
 	// The driver error names hosts and users: only the log sees it.

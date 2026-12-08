@@ -22,6 +22,7 @@ func TestNotFoundIsProblem(t *testing.T) {
 	require.Equal(t, "Not Found", body.Title)
 	require.Equal(t, "/characters/42", body.Instance)
 	require.NotEmpty(t, body.Detail)
+	require.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", body.Detail, "detail is the API client's language")
 }
 
 func TestMethodNotAllowedIsProblem(t *testing.T) {
@@ -35,6 +36,7 @@ func TestMethodNotAllowedIsProblem(t *testing.T) {
 	require.NoError(t, decodeJSON(w, &body))
 	require.Equal(t, "Method Not Allowed", body.Title)
 	require.Contains(t, body.Detail, http.MethodDelete)
+	require.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", body.Detail, "detail is the API client's language")
 }
 
 func TestRecoveredPanicIsProblem(t *testing.T) {

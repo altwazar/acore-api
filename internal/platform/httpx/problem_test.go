@@ -45,6 +45,14 @@ func TestProblemStopsTheChain(t *testing.T) {
 	require.Equal(t, "Bad Request", body.Title)
 }
 
+// The challenge is a header the client parses: like detail, it never carries the operator's
+// language (the code rules in AGENTS.md split output by its reader).
+func TestChallengesCarryNoOperatorLanguage(t *testing.T) {
+	for _, challenge := range []string{UnauthorizedChallenge, InvalidTokenChallenge} {
+		require.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", challenge, "WWW-Authenticate: %s", challenge)
+	}
+}
+
 func TestProblemOmitsEmptyFields(t *testing.T) {
 	w := get(problemRouter(http.StatusInternalServerError, "", ""), "/missing")
 

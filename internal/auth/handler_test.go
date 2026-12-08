@@ -314,3 +314,20 @@ func TestHandlerBoundsTheLoginBody(t *testing.T) {
 	w := postLogin(t, engine, big)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
+
+// The refusals of the auth feature are wire text: the client reads them as detail or as the
+// error_description of a challenge, so they never carry the operator's language. Their Russian
+// counterparts are the log lines around them, which no test compares.
+func TestAuthWireTextCarriesNoOperatorLanguage(t *testing.T) {
+	assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", loginChallenge, "the challenge of the login route")
+
+	for _, detail := range []string{noTokenDetail, expiredTokenDetail, badTokenDetail} {
+		assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", detail, "the detail %q", detail)
+	}
+	for _, refusal := range []error{
+		ErrBadCredentials, ErrAccountLocked, ErrAccountBanned,
+		ErrIPBanned, ErrBotAccount, ErrAccountGone,
+	} {
+		assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", refusal.Error(), "the login refusal %v", refusal)
+	}
+}
