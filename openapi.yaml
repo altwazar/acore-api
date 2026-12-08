@@ -6,7 +6,7 @@ info:
   version: 0.10.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
-    acore_playerbots, acore_world и справочная aowow). Чтение, без авторизации.
+    acore_playerbots, acore_world и справочная aowow). Чтение; доступ по Bearer-токену.
 
     Общие правила (AGENTS.md):
     - успешный ответ — `{"data": ..., "meta": {...}}`, у списков meta описывает выдачу;
@@ -15,6 +15,15 @@ info:
     - ключи JSON и query-параметры — lowerCamelCase;
     - локаль `?locale=` из allowlist, для enUS читаются базовые колонки `acore_*`;
     - полей, которых нет в базе, в ответе нет вовсе (см. Known data gaps), а не `null`.
+
+    Авторизация: `POST /api/v1/auth/token` выдаёт токен по логину и паролю игрового аккаунта
+    (`acore_auth.account`); пароль проверяется пересчётом SRP6-верификатора, паролей в базе
+    нет. Остальные маршруты — кроме служебных, справочников и самого входа — требуют
+    `Authorization: Bearer <token>`; без токена или с непринятым токеном отвечает 401 с
+    `WWW-Authenticate: Bearer`. Токен — HS256 JWT короткого срока (API_AUTH_TOKEN_TTL, по
+    умолчанию 1 час): id аккаунта, имя, `gmlevel` и признак бота. Уровень доступа пока не
+    разделяет эндпоинты — любой выданный токен открывает все маршруты API.
+    `API_AUTH_ENABLED=false` выключает авторизацию целиком (локальная разработка).
 
     Known data gaps (в БД WotLK-сервера этих данных нет):
     - дата и история сдачи квестов;
@@ -29,6 +38,16 @@ info:
       (`activeSpec`); «специализация персонажа» как факт в базе тоже не хранится, а
       вывод по очкам расходится с аурами-маркерами
       (discovery/endpoint/api/v1/characters/03-spec.sql);
+    - отзыв токена до конца срока и список выданных токенов: сервер не хранит сессии,
+      просрочка — единственная граница жизни токена;
+    - счётчик неудачных входов и автоблокировка по попыткам: `account.failed_logins` пишет
+      authserver, а пользователь базы имеет только SELECT, поэтому норму попыток входа API
+      считает сам и в памяти своего процесса;
+    - история банов и их авторы: `account_banned` хранит только действующую запись;
+    - `totp_secret`, `session_key` и адреса почты аккаунта наружу не отдаются — это данные
+      о пароле и персональные данные;
+    - регистрация аккаунта через сторонний сервис в этой базе не выделяется: аккаунт
+      описывается строкой `acore_auth.account` как есть, включая `joindate`;
 servers:
   - url: http://127.0.0.1:8080
     description: локальный запуск (make run), адрес берётся из API_HOST/API_PORT
@@ -36,16 +55,25 @@ servers:
 tags:
   - name: service
     description: служебные маршруты процесса
+  - name: auth
+    description: вход игровым аккаунтом и карточка аккаунта владельца токена
   - name: characters
     description: персонажи
   - name: catalog
     description: справочники для фронта (словари рас, классов, пола; список гильдий)
+
+# Авторизация по умолчанию требуется на всех маршрутах. Публичные маршруты говорят об этом
+# явно (`security: []`) — список открытого это allowlist, новый эндпоинт закрыт, пока его
+# не назовут здесь же, где он появляется.
+security:
+  - bearerAuth: []
 
 paths:
   /healthz:
     get:
       tags: [service]
       summary: процесс жив (база не проверяется)
+      security: []  # публичный маршрут: токена не требует
       responses:
         "200":
           description: живой процесс
@@ -63,6 +91,7 @@ paths:
     get:
       tags: [service]
       summary: процесс готов отвечать (PING базы каждый запрос)
+      security: []  # публичный маршрут: токена не требует
       responses:
         "200":
           description: база отвечает
@@ -85,6 +114,81 @@ paths:
                         type: integer
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/auth/token:
+    post:
+      tags: [auth]
+      summary: токен доступа по логину и паролю игрового аккаунта
+      description: |
+        Открытый маршрут — он и выдаёт токен. Пары имя/пароль проверяются по
+        `acore_auth.account`: имя ищется без учёта регистра (колонка `utf8mb4_unicode_ci`),
+        пароль пересчётом SRP6-верификатора — `verifier = g^x mod N`, где
+        `x = H(salt | H(upper(name) | ":" | upper(password)))` и H — SHA1. Ни пароля, ни его
+        обратимой формы в базе нет (discovery/endpoint/api/v1/auth/README.md).
+
+        Порядок проверок: бан адреса → пароль → блокировка аккаунта → признак бота → бан
+        аккаунта. Ответы про блокировку, бан и бота звучат только после верного пароля, чтобы
+        перебор имён без паролей ничего не узнавал. Неверное имя и неверный пароль — один и
+        тот же 401 с тем же временем ответа (для неизвестного имени считается тот же SRP6).
+
+        Бот-аккаунты (`account.username LIKE 'rndbot%'`) токен не получают: войти в API
+        должен человек, а не модуль playerbots.
+
+        Норма попыток входа — `API_AUTH_LOGIN_RATE` (по умолчанию `10-M`), считаем отдельно на
+        адрес клиента и на имя аккаунта; превышение отвечает 429 с `Retry-After`. Счётчики
+        живут в памяти процесса.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: токен выдан
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TokenCard"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: карточка аккаунта, названного токеном
+      description: |
+        Читает строку аккаунта заново, а не копию из токена: изменённый уровень доступа или
+        локаль видны сразу. Если аккаунта больше нет (его удалили в игре), токен всё ещё
+        подписан правильно, но отвечает 401 — нужен новый вход.
+      responses:
+        "200":
+          description: карточка аккаунта
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AccountCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
 
   /api/v1/characters:
     get:
@@ -196,6 +300,8 @@ paths:
                     $ref: "#/components/schemas/ListMeta"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -242,6 +348,8 @@ paths:
                     $ref: "#/components/schemas/CharacterDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -282,6 +390,8 @@ paths:
                     $ref: "#/components/schemas/CharacterDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -291,6 +401,7 @@ paths:
     get:
       tags: [catalog]
       summary: справочник играбельных рас
+      security: []  # публичный маршрут: токена не требует
       description: |
         Внутренний словарь `internal/catalog`, база не опрашивается — ответа 500 у
         справочников нет. Список всегда полный (пагинации нет): 10 играбельных рас,
@@ -323,6 +434,7 @@ paths:
     get:
       tags: [catalog]
       summary: справочник играбельных классов
+      security: []  # публичный маршрут: токена не требует
       description: |
         Те же правила, что у `/api/v1/catalog/races`: статичный полный список без
         пагинации, отсортированный по `code`. 10 классов, id 1..11 без 10 — код 10
@@ -351,6 +463,7 @@ paths:
     get:
       tags: [catalog]
       summary: справочник значений пола
+      security: []  # публичный маршрут: токена не требует
       description: |
         Два значения колонки `characters.gender` (0 `Male`, 1 `Female`) — те же
         коды, что принимает фильтр `?gender=` списка персонажей.
@@ -378,6 +491,7 @@ paths:
     get:
       tags: [catalog]
       summary: справочник гильдий (автодополнение фронта)
+      security: []  # публичный маршрут: токена не требует
       description: |
         В отличие от статичных словарей этот справочник читает таблицу
         `acore_characters.guild` на каждый запрос, поэтому у него бывает и 500.
@@ -413,6 +527,18 @@ paths:
           $ref: "#/components/responses/InternalError"
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Токен, выданный `POST /api/v1/auth/token`: HS256 JWT, короткого срока
+        (API_AUTH_TOKEN_TTL). Внутри — id аккаунта (`sub`), `username`, `gmlevel`, `isBot`,
+        издатель (`iss`, API_AUTH_ISSUER) и границы `iat`/`nbf`/`exp`. Проверяются подпись,
+        алгоритм (только HS256), издатель и срок; отзыв раньше срока не поддерживается.
+        Уровень доступа (`gmlevel`) в ответе есть, но на доступ к маршрутам пока не влияет.
+
   parameters:
     Page:
       name: page
@@ -914,6 +1040,95 @@ components:
           type: string
           description: echo локали запроса, на имена записей не влияет
 
+    LoginRequest:
+      type: object
+      description: |
+        Логин и пароль игрового аккаунта. Имя — не длиннее 32 символов (`account.username`);
+        регистр не важен ни имени, ни паролю: сервер создаёт хеш от заглавных букв обеих
+        половин, как и клиент этого поколения.
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          maxLength: 32
+          examples: [TESTUSER]
+        password:
+          type: string
+          examples: [passuser]
+
+    TokenCard:
+      type: object
+      description: выданный токен и аккаунт, к которому он относится
+      required: [token, tokenType, issuedAt, expiresAt, account]
+      properties:
+        token:
+          type: string
+          description: "подпись для заголовка `Authorization: Bearer <token>`"
+        tokenType:
+          type: string
+          const: Bearer
+          description: схема, с которой токен нужновернуть
+        issuedAt:
+          type: string
+          format: date-time
+          description: момент входа (RFC3339, UTC)
+        expiresAt:
+          type: string
+          format: date-time
+          description: момент, после которого токен не принимается
+        account:
+          $ref: "#/components/schemas/AccountCard"
+
+    AccountCard:
+      type: object
+      description: |
+        Строка `acore_auth.account` в том виде, в каком её показывает API. Коды полей — из
+        базы, `*Name` — словари internal/catalog; для неизвестного кода имя отсутствует, код
+        остаётся. Ни соли, ни верификатора, ни `session_key`, ни почты в ответе нет.
+      required: [id, username, gmlevel, isBot, locale, expansion]
+      properties:
+        id:
+          type: integer
+          minimum: 0
+          description: account.id
+        username:
+          type: string
+          description: account.username, как он записан в строке
+        gmlevel:
+          type: integer
+          description: |
+            высший grant из `account_access` для реала API (`RealmID IN (-1, API_AUTH_REALM_ID)`);
+            0, если строк доступа нет
+        gmlevelName:
+          type: string
+          enum: [Player, Moderator, GameMaster, Administrator, Console]
+          description: ключ кода gmlevel; отсутствует для кода вне 0-4
+        isBot:
+          type: boolean
+          description: аккаунт модуля playerbots (`username LIKE 'rndbot%'`)
+        locale:
+          type: string
+          description: account.locale — локаль игрового клиента аккаунта
+        expansion:
+          type: integer
+          description: account.expansion
+        expansionName:
+          type: string
+          enum: [Vanilla, BurningCrusade, WrathOfTheLichKing]
+          description: ключ кода expansion; отсутствует для кода вне 0-2
+        joinDate:
+          type: string
+          format: date-time
+          description: account.joindate; поля нет, если счётчик равен 0
+        lastLoginDate:
+          type: string
+          format: date-time
+          description: |
+            account.last_login; поля нет, если аккаунт ни разу не входил (NULL в базе)
+        timePlayedSeconds:
+          type: integer
+          description: account.totaltime; поля нет для 0
+
     Problem:
       type: object
       description: RFC 9457, application/problem+json
@@ -955,6 +1170,43 @@ components:
             $ref: "#/components/schemas/Problem"
     InternalError:
       description: внутренняя ошибка сервиса; подробности только в логе
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthorized:
+      description: |
+        токена нет, он просрочен, подписан другим ключом, назван другим издателем или
+        алгоритмом, или аккаунт из токена больше не существует; в ответе есть
+        `WWW-Authenticate` со схемой и `error` по RFC 7235 — `invalid_request`, когда токена
+        нет или прислана другая схема, `invalid_token`, когда токен прислан, но не принят;
+        маршрут входа называет `invalid_request` и непройденную пару имя/пароль
+      headers:
+        WWW-Authenticate:
+          description: схема доступа и причина отказа
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: |
+        аккаунт или адрес не пускают в API: `account.locked`, действующий бан
+        (`account_banned`/`ip_banned`), или это бот-аккаунт модуля playerbots
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: |
+        превышена норма попыток входа (API_AUTH_LOGIN_RATE, считаем на адрес и на имя);
+        `Retry-After` говорит, сколько секунд осталось до конца окна
+      headers:
+        Retry-After:
+          description: секунд до начала нового окна
+          schema:
+            type: integer
       content:
         application/problem+json:
           schema:

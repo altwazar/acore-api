@@ -2,20 +2,112 @@
 # Contract check against a running API: ./examples/curl.sh [base url]
 #
 # The script prints the answer of every endpoint, so a change in the response format is
-# visible by eye. Service routes, the character list and the error format are here.
+# visible by eye. Service routes, the login and the bearer token, the character list and the
+# error format are here. Login with the fixture account of testdata/seed/15-account-auth.sql;
+# the token it returns is then sent on every protected route.
 set -uo pipefail
 
 BASE=${1:-http://127.0.0.1:8080}
+TOKENPATH=/api/v1/auth/token
+
+# TOKEN is filled by the login below and then sent on every request. With API_AUTH_ENABLED=
+# false the login route may be absent (no API_AUTH_SECRET) and an empty TOKEN means the
+# requests simply carry no header, which is what an open API expects.
+TOKEN=''
 
 show() {
   local method=$1 path=$2
   printf '\n%s %s\n' "$method" "$path"
+  if [[ -n $TOKEN ]]; then
+    curl -sS -i -X "$method" "$BASE$path" -H "Authorization: Bearer $TOKEN" | sed -e 's/\r$//'
+  else
+    curl -sS -i -X "$method" "$BASE$path" | sed -e 's/\r$//'
+  fi
+}
+
+# shownotoken is a protected route asked without one: the answer is the 401 challenge of the
+# middleware, not the answer of the feature.
+shownotoken() {
+  local method=$1 path=$2
+  printf '\n%s %s  (без токена)\n' "$method" "$path"
   curl -sS -i -X "$method" "$BASE$path" | sed -e 's/\r$//'
+}
+
+# postlogin prints the headers and body of a login attempt, and keeps the token when the
+# answer has one. The body is echoed first, so a refused body is readable.
+postlogin() {
+  local body=$1
+  printf '\nPOST %s\n%s\n' "$TOKENPATH" "$body"
+  local raw
+  raw=$(curl -sS -i -X POST "$BASE$TOKENPATH" -H 'Content-Type: application/json' -d "$body" \
+    | sed -e 's/\r$//')
+  printf '%s\n' "$raw"
+  local token
+  token=$(printf '%s' "$raw" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+  [[ -n $token ]] && TOKEN=$token
 }
 
 echo "проверяю $BASE"
 show GET /healthz
 show GET /readyz
+
+# ---------------------------------------------------------------------------
+# Login with a game account and the bearer token.
+#
+# TESTUSER / passuser is the fixture of testdata/seed/15-account-auth.sql; on the real server
+# these are the credentials of a player account. There is no password in the database: the
+# login recomputes the SRP6 verifier of the row, so the check needs a real name and password.
+# The attempts below spend a few of the API_AUTH_LOGIN_RATE attempts of this address; a
+# successful login clears its counters, so the next run is not punished by the refusals of
+# the previous one.
+# ---------------------------------------------------------------------------
+shownotoken GET '/api/v1/auth/me'
+shownotoken GET '/api/v1/characters?perPage=1'
+postlogin '{"username":"TESTUSER","password":"passuser"}'
+printf '\nтокен получен: %s...\n' "${TOKEN:0:24}"
+
+# The token names its account, and the card is read from the row again: gmlevel and locale of
+# the fixture, no salt, no verifier, no mail (discovery/endpoint/api/v1/auth/README.md).
+show GET /api/v1/auth/me
+
+# Refusals of the login route, one per reason. An unknown name and a wrong password are the
+# same 401 with the same text: the SRP6 hash is computed in both cases, so neither the answer
+# nor its timing says whether the account exists.
+postlogin '{"username":"TESTUSER","password":"wrongpass"}'
+postlogin '{"username":"NOSUCHACCOUNT","password":"whatever"}'
+postlogin '{"username":"TESTLOCKED","password":"passlocked"}'
+postlogin '{"username":"TESTBANNED","password":"passbanned"}'
+postlogin '{"username":"RNDBOT9001","password":"passbot"}'
+# Bodies refused before the credentials are read, so they are not counted as attempts.
+postlogin '{"username":"","password":"passuser"}'
+postlogin '{"username":"TESTUSER"}'
+postlogin 'not json'
+postlogin "{\"username\":\"$(printf 'A%.0s' {1..33})\",\"password\":\"x\"}"
+
+# A token the API did not sign - here a correctly shaped one with a foreign signature - is a
+# 401 with the challenge header, and so is a token of another issuer or an expired one: the
+# detail text says which.
+printf '\nGET /api/v1/auth/me  (чужой токен)\n'
+curl -sS -i "$BASE/api/v1/auth/me" -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5MDAxIiwiaXNzIjoiYWNvcmUtYXBpIn0.tV2gX4Y1lP1lQ0Yy0m0fM0m0m0m0m0m0m0m0m0m0m0M' \
+  | sed -e 's/\r$//'
+printf '\nGET /api/v1/auth/me  (схема не Bearer)\n'
+curl -sS -i "$BASE/api/v1/auth/me" -H 'Authorization: Basic dGVzdHVzZXI6cGFzc3VzZXI=' | sed -e 's/\r$//'
+
+# The throttle is not probed by default: exceeding API_AUTH_LOGIN_RATE means spending the whole
+# window of this address, and the next run of the script would be locked out until it opens.
+# THROTTLE=1 ./examples/curl.sh runs it. The refusals above already spent a few attempts of the
+# address (API_AUTH_LOGIN_RATE is shared by the address and the name), so the 429 arrives before
+# the eleventh call here; what matters is that it arrives with Retry-After.
+if [[ ${THROTTLE:-} == 1 ]]; then
+  printf '\nPOST %s  (одиннадцать попыток на TESTUSER)\n' "$TOKENPATH"
+  for _ in 1 2 3 4 5 6 7 8 9 10 11; do
+    code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$BASE$TOKENPATH" \
+      -H 'Content-Type: application/json' -d '{"username":"TESTUSER","password":"wrongpass"}')
+    printf '%s ' "$code"
+  done
+  printf '\n'
+  postlogin '{"username":"TESTUSER","password":"wrongpass"}'
+fi
 
 # Character list: default page, pagination, sorting, filters, locale echo.
 show GET '/api/v1/characters?perPage=3'
@@ -94,7 +186,9 @@ show GET '/api/v1/catalog/guilds'
 show GET '/api/v1/catalog/guilds?locale=ruRU'
 show GET '/api/v1/catalog/guilds?locale=xxYY'
 
-# Error format: RFC 9457 in application/problem+json.
+# Error format: RFC 9457 in application/problem+json. The unknown path is asked with the token
+# of the login above, so it reaches the router and answers 404; without a token the middleware
+# answers 401 first, which is what the probes at the top of the script show.
 show GET /nope
 show POST /healthz
 
