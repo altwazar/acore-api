@@ -35,9 +35,12 @@ internal/catalogapi/         HTTP-слой словарей internal/catalog: /a
                              equipment-slots,inventory-types}
 internal/characters/         handler.go service.go repository.go dto.go *_test.go
 internal/equipment/          снаряжение: надетые предметы (область bag=0, slot<=19), словари предмета
+internal/talents/            таланты персонажа /api/v1/characters/{id}/talents (+by-name): сборки specMask
 internal/auth/               srp6.go token.go repository.go service.go dto.go handler.go middleware.go limiter.go
 internal/guilds/             справочник гильдий /api/v1/catalog/guilds (читает guild, это не словарь)
-db/queries/<feature>/*.sql   SQL для sqlc (auth/, characters/, equipment/, guilds/)
+internal/talenttrees/        справочник деревьев талантов /api/v1/catalog/talent-trees (читает aowow
+                             dbc_talent/dbc_talenttab, это не словарь; фильтр ?class=, публичный маршрут)
+db/queries/<feature>/*.sql   SQL для sqlc (auth/, characters/, equipment/, guilds/, talents/, talenttrees/)
 db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры боевой БД (см. ниже), не править руками
 db/gen/<feature>/            сгенерированный sqlc-код
 db/sqlc/                     подмножество db/schema для парсера sqlc (scripts/gen-sqlc-schema.sh, в git не коммитится)

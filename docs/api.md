@@ -597,6 +597,138 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/
 При `?locale=ruRU` имена предметов читаются из `item_template_locale` — шлем 2507 становится
 `"Шлем Гумберта"`; коды, словари и справочные тексты от локали не меняются.
 
+## Таланты: `GET /api/v1/characters/{id}/talents` и `GET /api/v1/characters/by-name/{name}/talents`
+
+Выученные таланты по сборкам — детальнее блока `talents` карточки, который остаётся
+сводкой очков. Строка `character_talent` — один талант, выученный до своего высшего
+ранга: `spellId` — заклинание этого ранга, `rank` — выученный ранг, и очки на таланте
+равны `rank` (цена ранка — `aowow_talents.rank`, тот же счёт, что у карточки,
+`discovery/endpoint/api/v1/characters/10-talent-points.sql`; суммы сборок и веток
+совпадают с карточкой — это проверяет интеграционный тест).
+
+- Сборки нумеруются битами `specMask` (`spec: 1`, `spec: 2`), как в блоке карточки;
+  строка с битом 3 (например Spiritual Focus) принадлежит обеим сборкам и отдаётся
+  в обеих. `hasSecondBuild` и `activeSpec` — две колонки талантовых групп `characters`
+  (`discovery/endpoint/api/v1/characters/11-active-spec.sql`), правила те же, что у
+  карточки: `activeSpec` есть только при двух группах и называет сборку в той же
+  нумерации.
+- Деревья сборки идут по `tab` (0/1/2), таланты дерева — по позиции сетки `(row, col)`.
+  Имен деревьев в ответе нет: `tab` связывает ответ с `/catalog/talent-trees`, а по
+  `talentId` из того же справочника фронт берёт имя, иконку и описания рангов.
+- Пагинации нет (сборка вмещает не больше тридцати талантов), порядок фиксированный,
+  `sort`/`order` не принимаются; `meta` — только `{locale}`.
+- У персонажа без выученных талантов — `specs: []`, а не 404 и не отсутствующее поле:
+  найден-то персонаж. Это отличие от карточки, где блок `talents` при нуле строк
+  отсутствует.
+- Правила `{id}` и `{name}`, ответы 400/404 — те же, что у карточки и экипировки.
+- Тексты талантов в `aowow` только в enUS: `?locale=` проверяется и возвращается в
+  `meta.locale`, но ничего не выбирает (Known data gaps).
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/2507/talents'
+curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/by-name/Keles/talents'
+```
+
+Ответ `/api/v1/characters/2507/talents` (сокр.: у сборки 1 показано всё, у сборки 2 —
+дерево 0 и дерево 2, дерево 1 опущено. Видны общие обеим сборкам записи с битом 3 —
+Spiritual Focus 1432, Aura Mastery 1435 и Divine Favor 1433 в дереве 0, — и пара
+Blessing of Might: талант 1407 в сборке 1 выучен до ранга 5 (spell 20105), в сборке 2 —
+ранга 1 (spell 20101); `activeSpec: 2` — персонаж стоит во второй группе):
+
+```json
+{
+  "data": {
+    "characterId": 2507,
+    "characterName": "Keles",
+    "class": 2,
+    "className": "Paladin",
+    "hasSecondBuild": true,
+    "activeSpec": 2,
+    "specs": [
+      {
+        "spec": 1,
+        "active": false,
+        "points": 28,
+        "trees": [
+          {
+            "tab": 0,
+            "points": 7,
+            "talents": [
+              { "talentId": 1432, "spellId": 20208, "rank": 5, "maxRank": 5 },
+              { "talentId": 1435, "spellId": 31821, "rank": 1, "maxRank": 1 },
+              { "talentId": 1433, "spellId": 20216, "rank": 1, "maxRank": 1 }
+            ]
+          },
+          {
+            "tab": 1,
+            "points": 5,
+            "talents": [
+              { "talentId": 2185, "spellId": 20266, "rank": 5, "maxRank": 5 }
+            ]
+          },
+          {
+            "tab": 2,
+            "points": 16,
+            "talents": [
+              { "talentId": 1407, "spellId": 20105, "rank": 5, "maxRank": 5 },
+              { "talentId": 1631, "spellId": 25957, "rank": 2, "maxRank": 2 },
+              { "talentId": 1464, "spellId": 20335, "rank": 1, "maxRank": 3 },
+              { "talentId": 1401, "spellId": 20045, "rank": 2, "maxRank": 2 },
+              { "talentId": 1633, "spellId": 26016, "rank": 2, "maxRank": 2 },
+              { "talentId": 1481, "spellId": 20375, "rank": 1, "maxRank": 1 },
+              { "talentId": 1634, "spellId": 26023, "rank": 2, "maxRank": 2 },
+              { "talentId": 1755, "spellId": 31866, "rank": 1, "maxRank": 3 }
+            ]
+          }
+        ]
+      },
+      {
+        "spec": 2,
+        "active": true,
+        "points": 13,
+        "trees": [
+          {
+            "tab": 0,
+            "points": 10,
+            "talents": [
+              { "talentId": 1432, "spellId": 20208, "rank": 5, "maxRank": 5 },
+              { "talentId": 1444, "spellId": 20239, "rank": 3, "maxRank": 3 },
+              { "talentId": 1435, "spellId": 31821, "rank": 1, "maxRank": 1 },
+              { "talentId": 1433, "spellId": 20216, "rank": 1, "maxRank": 1 }
+            ]
+          },
+          {
+            "tab": 2,
+            "points": 1,
+            "talents": [
+              { "talentId": 1407, "spellId": 20101, "rank": 1, "maxRank": 5 }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "meta": { "locale": "enUS" }
+}
+```
+
+У персонажа без выученных талантов (506 Amaneia) и у персонажа с одной группой (346,
+одна сборка, `activeSpec` отсутствует, 71 очко) ответ начинается так:
+
+```json
+{
+  "data": {
+    "characterId": 506,
+    "characterName": "Amaneia",
+    "class": 6,
+    "className": "DeathKnight",
+    "hasSecondBuild": false,
+    "specs": []
+  },
+  "meta": { "locale": "enUS" }
+}
+```
+
 ## Справочники: `GET /api/v1/catalog/{races,classes,genders,equipment-slots,inventory-types}`
 
 Словари `internal/catalog` для селектов панели фильтров и для подписей ответов:
@@ -674,5 +806,134 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'
     { "id": 21, "name": "Restless Fools" }
   ],
   "meta": { "total": 21, "locale": "enUS" }
+}
+```
+
+## Справочник деревьев талантов: `GET /api/v1/catalog/talent-trees`
+
+Полные классовые деревья талантов из справочной `aowow` (`dbc_talent` — 892 узла,
+`dbc_talenttab` — 33 дерева, тексты и иконки ранков — `dbc_spell`/`dbc_spellicon`):
+материал, из которого фронт рисует калькулятор талантов. Как и справочник гильдий,
+читает базу на каждый запрос — бывает и 500 (подробности только в логе). Публичный
+маршрут: `/catalog/*` в allowlist, токен не нужен
+(`discovery/endpoint/api/v1/talents/02-tree-catalog.sql`).
+
+- Без фильтра — все 30 классовых деревьев (три дерева питомцев охотника с
+  `classMask = 0` исключены: их строк `character_talent` на сервере нет);
+  `?class=` — три дерева класса. Диапазон фильтра тот же, что у списка персонажей:
+  вне 1..11 — 400, id из диапазона без деревьев (класс 10 в WotLK не используется) —
+  пустой список. Неизвестные параметры игнорируются.
+- Порядок деревьев — `class`, затем `tab` (не по `treeId`: у паладина tab 0 — Holy
+  (382), а tab 2 — Retribution (381)); узлы — по позиции сетки `(row, col)`.
+  Пагинации нет, список всегда полный (без фильтра ~830 узлов, ~300 КБ);
+  `meta` — `{total, locale}`, как у остальных справочников.
+- `id` узла — `aowow_talents.id`, тот же ключ, что `talentId` ответа
+  `/characters/{id}/talents`, — ответы соединяются по нему; там же `tab` дерева
+  совпадает с `tab` этого справочника.
+- `requires` — узел-пререквизит и нужное число его рангов. `reqRank = 0` в данных
+  бывает у ссылок на одноранговый талант, в ответе это `rank: 1`. У двух узлов
+  (1756→1409, 1993→1994) цель ссылки в справочник не входит — фронт должен это
+  допускать. Пререквизитов не больше одного: DBC 3.3.5 нёс до трёх пар на талант,
+  aowow сохранил первую. Гейт «N очков в ветку» — правило клиента, в базе таких
+  данных нет (Known data gaps).
+- `ranks` — ровно `maxRank` записей рядом с 1 (в WotLK это 1/2/3/5, четвёрок нет);
+  `description` — текст тултипа как есть: коды подстановки (`$s1%`, `${0.36*$mw}`)
+  не раскрыты, многострочные тексты приходят с переносами. Имя и иконка у всех
+  рангов одного узла одинаковые — они на уровне узла.
+- `icon` — имя файла иконки (как в экипировке); `image` — основа art-файлов дерева,
+  `<className>_<tab + 1>`: в базе таких имён нет, их строит сервер по словарю
+  классов, а фронт по основе строит пути
+  `/images/wow/talents/{backgrounds,icons}/<image>.jpg` и
+  `/images/wow/talents/trees/<image>.gif` (`03-tree-art.sql`).
+- Тексты только в enUS: `?locale=` проверяется и возвращается в `meta.locale`,
+  ничего не выбирая.
+
+```sh
+curl 'http://127.0.0.1:8080/api/v1/catalog/talent-trees'
+curl 'http://127.0.0.1:8080/api/v1/catalog/talent-trees?class=2'
+```
+
+Ответ `/api/v1/catalog/talent-trees?class=2` (сокр.: три дерева — Holy 382, Protection
+383, Retribution 381, по 26 узлов; показаны первый и третий узлы Holy — у корневого
+узла `requires` отсутствует, у Divine Favor пререквизит «Illumination в 4 рангах»,
+в описаниях коды `$s1%` не раскрыты):
+
+```json
+{
+  "data": [
+    {
+      "treeId": 382,
+      "class": 2,
+      "className": "Paladin",
+      "tab": 0,
+      "name": "Holy",
+      "icon": "spell_holy_holybolt",
+      "image": "paladin_1",
+      "talents": [
+        {
+          "id": 1432,
+          "name": "Spiritual Focus",
+          "icon": "spell_arcane_blink",
+          "row": 0,
+          "col": 1,
+          "maxRank": 5,
+          "ranks": [
+            {
+              "rank": 1,
+              "spellId": 20205,
+              "description": "Reduces the pushback suffered from damaging attacks while casting Flash of Light and Holy Light by $s1%."
+            }
+          ]
+        },
+        {
+          "id": 1433,
+          "name": "Divine Favor",
+          "icon": "spell_holy_heal",
+          "row": 4,
+          "col": 1,
+          "maxRank": 1,
+          "requires": [ { "talentId": 1461, "rank": 4 } ],
+          "ranks": [
+            {
+              "rank": 1,
+              "spellId": 20216,
+              "description": "When activated, gives your next Flash of Light, Holy Light, or Holy Shock spell a $s1% critical effect chance."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "meta": { "total": 3, "locale": "enUS" }
+}
+```
+
+Узел с битой ссылкой пререквизита (цели 1409 в справочнике нет) и многострочное
+описание — такие:
+
+```json
+{
+  "id": 1756,
+  "name": "Sanctified Retribution",
+  "icon": "spell_holy_mindvision",
+  "row": 4,
+  "col": 2,
+  "maxRank": 1,
+  "requires": [ { "talentId": 1409, "rank": 1 } ],
+  "ranks": [
+    {
+      "rank": 1,
+      "spellId": 31869,
+      "description": "Increases the damage caused by Retribution Aura by $s2% and all damage caused by friendly targets affected by any of your Auras is increased by $s1%."
+    }
+  ]
+}
+```
+
+```json
+{
+  "rank": 1,
+  "spellId": 20375,
+  "description": "All melee attacks deal ${0.36*$mw} to ${0.36*$MW} additional Holy damage.  When used with attacks or abilities that strike a single target, this additional Holy damage will strike up to 2 additional targets.  Lasts $d.\n\nUnleashing this Seal's energy will judge an enemy, instantly causing ${0.19*$mw+0.08*$AP+0.13*$SPH} to ${0.19*$MW+0.08*$AP+0.13*$SPH} Holy damage."
 }
 ```

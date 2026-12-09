@@ -16,16 +16,21 @@ REST API поверх баз WotLK-сервера на [AzerothCore](https://git
   сокеты с бонусом, наложенное зачарование, случайный суффикс, сет;
 - вход игровым аккаунтом `POST /api/v1/auth/token` (пароль проверяется пересчётом
   SRP6-верификатора) и карточка аккаунта владельца токена `GET /api/v1/auth/me`;
+- таланты персонажа `GET /api/v1/characters/{id}/talents` и
+  `GET /api/v1/characters/by-name/{name}/talents` — выученные таланты по сборкам
+  (`specMask`), какая сборка активна, ранг и максимум каждого таланта, очки по веткам;
 - справочники для фронта `GET /api/v1/catalog/{races,classes,genders,equipment-slots,
-  inventory-types}` (словари) и `GET /api/v1/catalog/guilds` (каталог гильдий из
-  `acore_characters.guild`).
+  inventory-types}` (словари), `GET /api/v1/catalog/guilds` (каталог гильдий из
+  `acore_characters.guild`) и `GET /api/v1/catalog/talent-trees` — полные деревья
+  талантов из справочной `aowow` (`dbc_talent`/`dbc_talenttab`): узлы с позициями,
+  пререквизитами, текстами ранков и именами art-файлов; фильтруется по `?class=`.
 
 Кроме служебных маршрутов, справочников и самого входа всё требует
 `Authorization: Bearer <token>`; токен выдаёт вход и живёт он короткое время
 (`API_AUTH_TOKEN_TTL`).
 
 Контракт — `openapi.yaml` и `docs/api.md`; источники данных полей, SQL-доказательства,
-планы запросов и фикстуры — `discovery/endpoint/api/v1/{characters,auth,equipment}/` и
+планы запросов и фикстуры — `discovery/endpoint/api/v1/{characters,auth,equipment,talents}/` и
 `testdata/seed/`.
 
 ## Запуск
@@ -132,15 +137,18 @@ AzerothCore), адрес `127.0.0.1:3307`, том `acore-api-testdb-data-3307`. 
 данных; при повторных `make testdb` она не трогается, сиды переживают перезапуск.
 
 Фикстуры `testdata/seed/*.sql` — минимальная выборка из боевой базы, достаточная для полей и
-фильтров списка персонажей, карточки и экипировки (40 аккаунтов, 58 персонажей из них 51 бот,
+фильтров списка персонажей, карточки, экипировки и талантов (40 аккаунтов, 58 персонажей из них 51 бот,
 21 гильдия, 105 рангов, 48 членств, 985 талантов, из них 7 синтетических — вторая сборка у
 2507, из-за которой его строка `characters` выгружена с `talentGroupsCount = 2` и
 `activeTalentGroup = 1`; 919 надетых предметов всех 58 персонажей и их замыкание — 487 шаблонов
-со всеми восемью локалями имён, иконки, зачарования, суффиксы и сеты из `aowow`). Получает их
+со всеми восемью локалями имён, иконки, зачарования, суффиксы и сеты из `aowow`; целая
+таблица талантов `aowow_talents` и замыкание деревьев — 892 узла `dbc_talent`, 33 дерева
+`dbc_talenttab`, 675 иконок `dbc_spellicon` и 2310 ранк-заклинаний `dbc_spell`). Получает их
 `make seed-gen` из `testdata/seed/manifest.tsv` (тот же исследовательский доступ, пароль из
 окружения); правила покрытия и отсутствие секретов — в `testdata/seed/README.md`, проверка —
-`discovery/endpoint/api/v1/characters/04-verify-fixtures.sql` и
-`discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql`. Аккаунты для входа
+`discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`,
+`discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql` и
+`discovery/endpoint/api/v1/talents/04-verify-fixtures.sql`. Аккаунты для входа
 (`testdata/seed/15-account-auth.sql`) написаны руками: SRP6-пары вычислены для фикстур, и
 `make seed-gen` их не трогает.
 
@@ -201,20 +209,27 @@ internal/platform/httpx/         движок gin, access-лог в slog, /healt
 internal/characters/             GET /api/v1/characters и карточка: handler -> service -> repository
 internal/equipment/              GET /api/v1/characters/{id}/equipment и by-name: тот же слой,
                                  один joined-запрос, словарь слотов и подписей предмета
+internal/talents/                GET /api/v1/characters/{id}/talents и by-name: выученные
+                                 таланты по сборкам (области specMask), та же пара запросов
+internal/talenttrees/            GET /api/v1/catalog/talent-trees (читает aowow-справочник,
+                                 это не словарь; фильтр ?class=)
 internal/auth/                   srp6.go token.go repository.go service.go dto.go handler.go
                                  middleware.go limiter.go: вход, токены, публичные маршруты
 internal/guilds/                 GET /api/v1/catalog/guilds (читает guild, это не словарь)
 db/queries/characters/           SQL для sqlc: список (17 запросов: счётчик и страницы по сорту)
                                  и карточка (7)
 db/queries/equipment/            снаряжение: надетые предметы по guid и по имени (3)
+db/queries/talents/              выученные таланты по guid и по имени (3)
+db/queries/talenttrees/          дерево талантов из aowow с текстами ранков (1)
 db/queries/auth/                 строки аккаунта, банов и grants для входа и /auth/me (4)
 db/queries/guilds/               список гильдий (1)
-db/gen/                          сгенерированный sqlc-код (characters, equipment, auth, guilds)
+db/gen/                          сгенерированный sqlc-код (characters, equipment, auth,
+                                 guilds, talents, talenttrees)
 db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
 db/sqlc/                         подмножество слепка для парсера sqlc (не в git)
 testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
 testdata/seed/                   фикстуры тест-БД (58 персонажей, 21 гильдия, 919 надетых
-                                 предметов) + manifest.tsv
+                                 предметов, справочник талантов целиком) + manifest.tsv
 scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
 scripts/seed.sh                  загрузка фикстур в тест-БД
 scripts/make-seed.sh             выгрузка фикстур из боевой БД (без секретов и хэшей)
@@ -228,8 +243,9 @@ sqlc.yaml                        конфигурация sqlc
 ```
 
 Словари (`internal/catalog`), первая фича (`internal/characters`), карточка персонажа,
-экипировка (`internal/equipment`), авторизация (`internal/auth`) и каталог гильдий
-(`internal/guilds`) подключены; конвенции API
+экипировка (`internal/equipment`), авторизация (`internal/auth`), каталог гильдий
+(`internal/guilds`) и таланты (`internal/talents` вместе со справочником
+`internal/talenttrees`) подключены; конвенции API
 (envelope ответов, RFC 9457 для ошибок, пагинация, локали, allowlist публичных маршрутов)
 закреплены в `AGENTS.md`. Следующие фичи (квесты, арена как отдельный endpoint, individual
 progression) заводятся своим пакетом в `internal/` с теми же слоями.

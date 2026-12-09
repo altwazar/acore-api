@@ -194,6 +194,26 @@ show GET '/api/v1/characters/by-name/Kevin2/equipment'
 show GET '/api/v1/characters/by-name/Nosuchchar/equipment'
 show GET '/api/v1/characters/2507/equipment?locale=xxYY'
 
+# Talents: the learned talents of the builds (a character_talent row is one talent learned
+# to its highest rank; rank is the price paid, aowow_talents.rank, so the points of a build
+# equal the talents block of the card). spec is the specMask bit (1 TAB_1, 2 TAB_2), a row
+# with bit 3 belongs to both builds and is answered in both; hasSecondBuild/activeSpec come
+# from the two talent group columns of characters, as the card reads them. No pagination,
+# meta only locale; a character that has learned nothing answers specs: [], not a 404
+# (discovery/endpoint/api/v1/talents/01-character-talents.sql). The talent texts of aowow
+# are enUS-only: ?locale= is validated and echoed but selects nothing (Known data gaps).
+shownotoken GET '/api/v1/characters/2507/talents'
+show GET '/api/v1/characters/2507/talents'
+show GET '/api/v1/characters/by-name/Keles/talents?locale=ruRU'
+# 346 is the single-build case: one spec, no activeSpec; 506 has learned nothing, which is
+# an empty specs list, not a missing field.
+show GET '/api/v1/characters/346/talents'
+show GET '/api/v1/characters/506/talents'
+show GET '/api/v1/characters/999999/talents'
+show GET '/api/v1/characters/0/talents'
+show GET '/api/v1/characters/by-name/Kevin2/talents'
+show GET '/api/v1/characters/2507/talents?locale=xxYY'
+
 # Reference dictionaries: static lists sorted by code, meta only total+locale.
 show GET '/api/v1/catalog/equipment-slots'
 show GET '/api/v1/catalog/inventory-types'
@@ -208,6 +228,25 @@ show GET '/api/v1/catalog/races?locale=xxYY'
 show GET '/api/v1/catalog/guilds'
 show GET '/api/v1/catalog/guilds?locale=ruRU'
 show GET '/api/v1/catalog/guilds?locale=xxYY'
+
+# Talent tree catalog: the whole tree of a class from the aowow reference (dbc_talent,
+# dbc_talenttab) - the front draws a talent calculator from it. Public like the rest of
+# /catalog. The three pet trees are out (classMask = 0); no pagination, meta {total, locale}.
+# ?class= is the range of the character list (1..11): outside is a 400, an in-range id that
+# names no tree (class 10 is unused in WotLK) is an empty list. Rank descriptions are
+# tooltip templates with $-codes unexpanded, and two nodes point at a prerequisite the
+# catalog itself does not carry (1409, 1994) - Known data gaps
+# (discovery/endpoint/api/v1/talents/02-tree-catalog.sql).
+shownotoken GET '/api/v1/catalog/talent-trees?class=2'
+show GET '/api/v1/catalog/talent-trees?class=2'
+show GET '/api/v1/catalog/talent-trees?class=10'
+show GET '/api/v1/catalog/talent-trees?class=99'
+show GET '/api/v1/catalog/talent-trees?locale=xxYY'
+# Without ?class= the answer is all thirty class trees (~300 KB), so only the meta and the
+# tree ids are printed here.
+printf '\nGET /api/v1/catalog/talent-trees  (все деревья, показаны meta и treeId)\n'
+curl -sS "$BASE/api/v1/catalog/talent-trees" | sed -n 's/.*"meta":\({[^}]*}\).*/\1/p'
+curl -sS "$BASE/api/v1/catalog/talent-trees" | grep -o '"treeId":[0-9]*' | tr '\n' ' '; printf '\n'
 
 # Error format: RFC 9457 in application/problem+json. The unknown path is asked with the token
 # of the login above, so it reaches the router and answers 404; without a token the middleware
