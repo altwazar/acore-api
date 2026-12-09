@@ -234,16 +234,24 @@ show GET '/api/v1/catalog/guilds?locale=xxYY'
 # /catalog. The three pet trees are out (classMask = 0); no pagination, meta {total, locale}.
 # ?class= is the range of the character list (1..11): outside is a 400, an in-range id that
 # names no tree (class 10 is unused in WotLK) is an empty list. Rank descriptions are
-# tooltip templates with $-codes unexpanded, and two nodes point at a prerequisite the
-# catalog itself does not carry (1409, 1994) - Known data gaps
+# tooltip templates with $-codes unexpanded, every tree also answers spellData - the raw
+# effect columns the front expands those codes from (basePoints and procChance travel
+# minus one, discovery/endpoint/api/v1/talents/05-spelldata.sql) - and two nodes point at
+# a prerequisite the catalog itself does not carry (1409, 1994) - Known data gaps
 # (discovery/endpoint/api/v1/talents/02-tree-catalog.sql).
 shownotoken GET '/api/v1/catalog/talent-trees?class=2'
-show GET '/api/v1/catalog/talent-trees?class=2'
+# With spellData a class answers ~160 KB, so the paladin probe prints the meta line and
+# two fragments instead of the whole body: the template rank text of Divine Favor (20216)
+# and its spellData entry - the stored -1 offsets and the resolved effect radius.
+printf '\nGET /api/v1/catalog/talent-trees?class=2  (показаны meta и фрагменты)\n'
+curl -sS "$BASE/api/v1/catalog/talent-trees?class=2" | sed -n 's/.*"meta":\({[^}]*}\).*/\1/p'
+curl -sS "$BASE/api/v1/catalog/talent-trees?class=2" | grep -o '"spellId":20216,"description":"[^"]*"'
+curl -sS "$BASE/api/v1/catalog/talent-trees?class=2" | grep -o '"20216":{[^}]*"effects":\[[^]]*\]\}'
 show GET '/api/v1/catalog/talent-trees?class=10'
 show GET '/api/v1/catalog/talent-trees?class=99'
 show GET '/api/v1/catalog/talent-trees?locale=xxYY'
-# Without ?class= the answer is all thirty class trees (~300 KB), so only the meta and the
-# tree ids are printed here.
+# Without ?class= the answer is all thirty class trees and ~2 600 spellData spells
+# (~1.7 MB), so only the meta and the tree ids are printed here.
 printf '\nGET /api/v1/catalog/talent-trees  (все деревья, показаны meta и treeId)\n'
 curl -sS "$BASE/api/v1/catalog/talent-trees" | sed -n 's/.*"meta":\({[^}]*}\).*/\1/p'
 curl -sS "$BASE/api/v1/catalog/talent-trees" | grep -o '"treeId":[0-9]*' | tr '\n' ' '; printf '\n'

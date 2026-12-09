@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: acore-api
-  version: 0.12.0
+  version: 0.13.0
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение; доступ по Bearer-токену.
@@ -44,7 +44,12 @@ info:
       справочной `aowow` на этом сервере заполнены только для enUS, поэтому `?locale=`
       на тексты талантов не влияет;
     - описания ранков — шаблоны тултипов с кодами подстановки (`$s1%`, `${0.36*$mw}`),
-      сервер отдаёт их как есть, числа не подставляет;
+      сервер отдаёт их как есть, числа не подставляет; детерминированные коды (`$sN`,
+      `$d`, `$h`, `$aN`, `$mN`, `$tN`, `$xN`, `$n` и `$NNNN…`) фронт может раскрыть сам:
+      дерево отдаёт `spellData` — сырые колонки Spell.dbc ранк-заклинаний и заклинаний,
+      на которые ссылаются токены `$NNNN`; нераскрываемы остаются формулы `${…}` со
+      статами заклинателя (`$AP`, `$SPH`, `$RAP`, `$mw`) — статов в базе для ответа нет,
+      как и `$<имя>`, `$?spellId[..]` и `$G…;`;
     - prerequisites деревьев: у двух узлов ссылка ведёт на отсутствующий талант
       (узлы 1756→1409 и 1993→1994), `requires` отдаёт id без имени; DBC 3.3.5 нёс до
       трёх пар prerequisites на талант, aowow сохранил первую; гейт «N очков в ветку»
@@ -833,8 +838,8 @@ paths:
         не используется) — пустой список. Порядок деревьев — `class`, затем `tabNumber`
         (не по `treeId`: у паладина tab 0 — Holy 382, tab 2 — Retribution 381), узлы —
         по позиции сетки `(row, col)`. Пагинации нет, список всегда полный
-        (без фильтра ~830 узлов, ~300 КБ); `meta` — `{total, locale}`, как у
-        остальных справочников.
+        (без фильтра ~830 узлов и ~2 700 заклинаний в `spellData`, ~1 МБ); `meta` —
+        `{total, locale}`, как у остальных справочников.
         `id` узла — `aowow_talents.id`, тот же ключ, что `talentId` эндпоинта
         `/characters/{id}/talents`, ответы соединяются по нему. `requires` —
         prerequisite-узлы и нужное число их рангов (в данных `reqRank = 0` у
@@ -844,6 +849,11 @@ paths:
         gaps). `ranks` — ровно `maxRank` записей (1/2/3/5, четвёрок в WotLK нет),
         `description` — шаблон тултипа с кодами подстановки (`$s1%`), числа не
         подставляются; многострочные описания приходят с переносами строк.
+        Рядом с узлами дерево отдаёт `spellData` — сырые колонки Spell.dbc, из которых
+        фронт раскрывает эти коды: ключи — все ранк-заклинания дерева плюс все id,
+        на которые описания дерева ссылаются токеном `$NNNN` (замыкание в один шаг);
+        значения — эффекты, длительность и proc-шансы без применяемых смещений, правила
+        раскрытия — в описании схемы `SpellData` (`discovery/endpoint/api/v1/talents/05-spelldata.sql`).
         Иконки — имена файлов без расширения; `image` — основа файлов art-оформления
         дерева (`paladin_1`), фронт строит из неё
         `/images/wow/talents/{backgrounds,icons}/<image>.jpg` и
@@ -1700,8 +1710,8 @@ components:
 
     TalentTreeCatalog:
       type: object
-      description: дерево талантов класса с узлами, позициями и текстами ранков
-      required: [treeId, class, tab, name, icon, image, talents]
+      description: дерево талантов класса с узлами, позициями, текстами ранков и spellData
+      required: [treeId, class, tab, name, icon, image, talents, spellData]
       properties:
         treeId:
           type: integer
@@ -1732,6 +1742,11 @@ components:
           description: узлы дерева по позиции сетки (row, col)
           items:
             $ref: "#/components/schemas/TalentTreeNode"
+        spellData:
+          $ref: "#/components/schemas/SpellDataMap"
+          description: |
+            данные подстановки для описаний этого дерева: замыкает множество токенов
+            `$NNNN` ответов дерева
       additionalProperties: false
 
     TalentTreeNode:
@@ -1801,7 +1816,101 @@ components:
           type: string
           description: |
             текст тултипа (enUS) шаблоном: коды подстановки (`$s1%`) не раскрыты,
-            многострочные тексты приходят с переносами (Known data gaps)
+            раскрыть их можно по `spellData` дерева (Known data gaps);
+            многострочные тексты приходят с переносами
+      additionalProperties: false
+
+    SpellDataMap:
+      type: object
+      description: |
+        Данные подстановки, ключ — id заклинания десятичной строкой. Набор замкнут
+        по токенам ответа: все ранк-заклинания дерева плюс все id, которые его
+        описания называют токеном `$NNNN` (`$67s1`, `$7001d`, `${$7001m1…}` —
+        замыкание в один шаг, чужие описания не отдаются). Встретив `$NNNN…`,
+        код берут из `spellData[NNNN]`. Id без строки в `dbc_spell` из ответа
+        выпадает — фронт обязан терпеть нераскрытый токен
+      minProperties: 1
+      additionalProperties:
+        $ref: "#/components/schemas/SpellData"
+
+    SpellData:
+      type: object
+      description: |
+        Механика одного заклинания для раскрытия шаблона тултипа — сырые колонки
+        Spell.dbc, смещения не применены (замеры — discovery/endpoint/api/v1/talents/05-spelldata.sql):
+        - `$sN`/`$oN` → `effects[N-1]`: значение `basePoints + 1` (хранится на единицу
+          меньше показываемого, знак тот же; в тексте «reduce» клиент печатает модуль),
+          `dieSides > 1` — диапазон `basePoints + 1 .. basePoints + dieSides`;
+        - `$h`, `$bN` → `procChance`, тоже +1 (101 — потолок 100%);
+        - `$d`/`$D` → `durationMs` без смещения;
+        - `$aN` → `effects[N-1].radiusYards` в ярдах;
+        - `$tN` → `effects[N-1].periodeMs`; `$mN`/`$MN` → `miscValue`/`miscValueB`;
+          `$xN` → `chainTarget`; `$n` → `procCharges`;
+        - раскрыть `${…}` со статами заклинателя (`$AP`, `$SPH`, `$RAP`, `$mw`),
+          `$<имя>`, `$?spellId[..][..]` и `$G…;` из базы нельзя — код оставляют как есть
+      required: [durationMs, procChance, procCharges, effects]
+      properties:
+        durationMs:
+          type: integer
+          description: |
+            dbc_spellduration.baseTime в миллисекундах; 0, когда durationId = 0 (мгновенное);
+            2147483647 — маркер клиента «до отмены», отрицательные — таймеры дебафов
+        procChance:
+          type: integer
+          description: код `$h`; показываемое значение — хранимое + 1
+        procCharges:
+          type: integer
+          description: число срабатываний/зарядов, код `$n`
+        effects:
+          type: array
+          minItems: 3
+          maxItems: 3
+          description: |
+            три слота effect1..effect3 в фиксированном порядке: effects[0] — effect1,
+            из него `$s1`; пустой слот сохраняет место с effectId 0 — порядок кодов
+            в тексте не обязан совпадать с порядком слотов
+          items:
+            $ref: "#/components/schemas/SpellEffect"
+      additionalProperties: false
+
+    SpellEffect:
+      type: object
+      description: один слот эффекта заклинания
+      required: [effectId, auraId, basePoints, dieSides, periodeMs, miscValue, miscValueB, triggerSpellId, chainTarget]
+      properties:
+        effectId:
+          type: integer
+          description: тип эффекта Spell.dbc; 0 — пустой слот
+        auraId:
+          type: integer
+          description: аура эффекта
+        basePoints:
+          type: integer
+          description: хранимое значение, показываемое — `basePoints + 1`
+        dieSides:
+          type: integer
+          description: больше 1 — разброс значения (диапазон в тултипе)
+        periodeMs:
+          type: integer
+          description: период эффекта в миллисекундах, код `$tN`
+        miscValue:
+          type: integer
+          description: код `$mN`
+        miscValueB:
+          type: integer
+          description: код `$MN`
+        triggerSpellId:
+          type: integer
+          description: заклинание, запускаемое эффектом
+        radiusYards:
+          type: number
+          description: радиус в ярдах, код `$aN`; поля нет, если у эффекта радиуса нет
+        radiusMaxYards:
+          type: number
+          description: верхняя граница меняющегося радиуса; поля нет, когда max = min
+        chainTarget:
+          type: integer
+          description: число целей цепной передачи, код `$xN`
       additionalProperties: false
 
     LoginRequest:
