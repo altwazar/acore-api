@@ -39,6 +39,16 @@
 -- rows the scan is cheap, and any optimization will be a separate stage that does not
 -- touch the frozen db/schema.
 --
+-- faction is a derived filter: the characters table has no faction column, the faction follows
+-- from the race (README.md, "Фракция"). The parameter is the flag the CASE reads - '1' is
+-- Alliance, '0' is Horde, NULL is "not filtered" - and both race sets are spelled out, so an NPC
+-- race (9, 12..21) is in neither list and matches neither value; the CASE has no ELSE, so such a
+-- row yields NULL and the predicate is not satisfied. The sets repeat the dictionary in
+-- internal/catalog/races.go: the response side reads the Go map, the filter side reads this SQL,
+-- and TestFactionRaceSetsMatchTheCatalog keeps the two from drifting apart. Why the parameter is
+-- compared with literals rather than the race set being compared with it (the isBot shape) is
+-- measured in discovery/endpoint/api/v1/characters/12-faction-filter.sql, section 2.
+--
 -- guild_name_like is the same shape over guild.name: the ?guildName= filter stopped being a
 -- whole-name match, "(? IS NULL OR g.name = ?)" became a LIKE (measurements in
 -- discovery/endpoint/api/v1/characters/06-guild-filter.sql).
@@ -69,6 +79,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -85,6 +98,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -103,6 +119,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -121,6 +140,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -139,6 +161,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -157,6 +182,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -175,6 +203,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -193,6 +224,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -211,6 +245,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -229,6 +266,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -247,6 +287,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -265,6 +308,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -283,6 +329,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -301,6 +350,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -319,6 +371,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -337,6 +392,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))
@@ -355,6 +413,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (sqlc.narg(race) IS NULL OR c.race = sqlc.narg(race))
   AND (sqlc.narg(class) IS NULL OR c.class = sqlc.narg(class))
   AND (sqlc.narg(gender) IS NULL OR c.gender = sqlc.narg(gender))
+  AND (sqlc.narg(faction) IS NULL
+       OR (CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN sqlc.narg(faction) = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (sqlc.narg(guild_id) IS NULL OR gm.guildid = sqlc.narg(guild_id))
   AND (sqlc.narg(guild_name_like) IS NULL OR LOWER(g.name) LIKE LOWER(sqlc.narg(guild_name_like)))
   AND (sqlc.narg(is_bot) IS NULL OR (a.username LIKE 'rndbot%') = sqlc.narg(is_bot))

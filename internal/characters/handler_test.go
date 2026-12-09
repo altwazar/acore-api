@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"acore-api/internal/catalog"
 	"acore-api/internal/platform/httpx"
 )
 
@@ -98,6 +99,7 @@ func TestHandlerRejectsBadParametersWithProblem(t *testing.T) {
 		"/api/v1/characters?order=DESC",
 		"/api/v1/characters?locale=xxYY",
 		"/api/v1/characters?isBot=yes",
+		"/api/v1/characters?faction=alliance",
 		"/api/v1/characters?name=%20",
 		"/api/v1/characters?guildName=%20",
 	} {
@@ -132,6 +134,17 @@ func TestHandlerSearchWildcardsAreTheTerm(t *testing.T) {
 
 	require.NotNil(t, repo.lastF.GuildName)
 	assert.Equal(t, "%", *repo.lastF.GuildName, "the guild search term travels the same way")
+}
+
+// The faction filter travels over HTTP the same way: the parameter name is exactly the field
+// name of the response, so ?faction=Horde is the faction the cards of the answer carry.
+func TestHandlerFactionFilterReachesTheService(t *testing.T) {
+	repo := &fakeRepository{total: 36}
+	w := getRoute(handlerRouter(repo, "enUS"), "/api/v1/characters?faction=Horde")
+	require.Equal(t, http.StatusOK, w.Code)
+
+	require.NotNil(t, repo.lastF.Faction)
+	assert.Equal(t, catalog.FactionHorde, *repo.lastF.Faction)
 }
 
 // A query parameter the route does not know is not an error: the answer stays filtered by the

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"acore-api/internal/catalog"
 	"acore-api/internal/platform/httpx"
 )
 
@@ -96,6 +97,7 @@ func TestParseQueryDefaults(t *testing.T) {
 	assert.Nil(t, q.Race)
 	assert.Nil(t, q.Class)
 	assert.Nil(t, q.Gender)
+	assert.Nil(t, q.Faction, "no faction parameter means both factions")
 	assert.Nil(t, q.GuildID)
 	assert.Nil(t, q.GuildName, "no guild parameter means no guild search")
 	assert.Nil(t, q.Name, "no name parameter means no search")
@@ -103,7 +105,7 @@ func TestParseQueryDefaults(t *testing.T) {
 }
 
 func TestParseQueryAcceptsFilters(t *testing.T) {
-	q, err := url.ParseQuery("race=4&class=11&gender=0&guildId=21&guildName=Restless+Fools&name=+KeLeS+&isBot=true&page=2&perPage=10&sort=guildName&order=desc&locale=ruRU")
+	q, err := url.ParseQuery("race=4&class=11&gender=0&faction=Horde&guildId=21&guildName=Restless+Fools&name=+KeLeS+&isBot=true&page=2&perPage=10&sort=guildName&order=desc&locale=ruRU")
 	require.NoError(t, err)
 
 	parsed, err := ParseQuery(q, "enUS")
@@ -114,6 +116,8 @@ func TestParseQueryAcceptsFilters(t *testing.T) {
 	assert.Equal(t, uint8(11), *parsed.Class)
 	require.NotNil(t, parsed.Gender)
 	assert.Equal(t, uint8(0), *parsed.Gender)
+	require.NotNil(t, parsed.Faction)
+	assert.Equal(t, catalog.FactionHorde, *parsed.Faction, "the faction is the catalog value, spelled as the response spells it")
 	require.NotNil(t, parsed.GuildID)
 	assert.Equal(t, int32(21), *parsed.GuildID)
 	require.NotNil(t, parsed.GuildName)
@@ -203,6 +207,53 @@ func TestParseQueryIsBotAll(t *testing.T) {
 	assert.Nil(t, parsed.IsBot)
 }
 
+// Both factions parse, and "all" is the explicit form of "no filtering" - the same tri-state
+// shape as isBot. The faction names are spelled exactly as the faction field of the response
+// spells them, so a client sends back what it read.
+func TestParseQueryFactionValues(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  *catalog.Faction
+	}{
+		{"all", nil},
+		{"", nil},
+		{"Alliance", factionPtr(catalog.FactionAlliance)},
+		{"Horde", factionPtr(catalog.FactionHorde)},
+	} {
+		parsed, err := ParseQuery(mustQuery("faction="+tc.value), "enUS")
+		require.NoErrorf(t, err, "faction=%q must parse", tc.value)
+		if tc.want == nil {
+			assert.Nilf(t, parsed.Faction, "faction=%q means no filtering", tc.value)
+			continue
+		}
+		require.NotNilf(t, parsed.Faction, "faction=%q", tc.value)
+		assert.Equalf(t, *tc.want, *parsed.Faction, "faction=%q", tc.value)
+	}
+}
+
+// The faction name is not folded: a filter that quietly accepted "alliance" would have to
+// accept every other spelling too, and the contract has exactly three values.
+func TestParseQueryRejectsFactionSpellings(t *testing.T) {
+	for _, value := range []string{"alliance", "HORDE", "Neutral", "Альянс", "1", "0"} {
+		parsed, err := ParseQuery(mustQuery("faction="+url.QueryEscape(value)), "enUS")
+		require.Errorf(t, err, "faction=%q must be rejected", value)
+		assert.Nil(t, parsed.Faction)
+		assert.Contains(t, err.Error(), "faction")
+	}
+}
+
+// faction is a race set, so it composes with the race filter and can ask a combination
+// nothing can answer: the NightElf is Alliance, and Horde + race=4 is a valid empty
+// selection, not an error - the same rule as race=9.
+func TestParseQueryFactionCombinesWithRace(t *testing.T) {
+	parsed, err := ParseQuery(mustQuery("faction=Horde&race=4"), "enUS")
+	require.NoError(t, err)
+	require.NotNil(t, parsed.Faction)
+	assert.Equal(t, catalog.FactionHorde, *parsed.Faction)
+	require.NotNil(t, parsed.Race)
+	assert.Equal(t, uint8(4), *parsed.Race)
+}
+
 func TestServiceListAssemblesCards(t *testing.T) {
 	repo := &fakeRepository{
 		total: 51,
@@ -262,7 +313,7 @@ func TestServiceListPassesFiltersAndPage(t *testing.T) {
 	repo := &fakeRepository{total: 7}
 	svc := NewService(repo)
 
-	q, err := ParseQuery(mustQuery("race=4&guildId=21&guildName=dyn&name=ke&isBot=false&page=2&perPage=3&sort=name"), "enUS")
+	q, err := ParseQuery(mustQuery("race=4&faction=Alliance&guildId=21&guildName=dyn&name=ke&isBot=false&page=2&perPage=3&sort=name"), "enUS")
 	require.NoError(t, err)
 
 	_, _, err = svc.List(context.Background(), q)
@@ -270,6 +321,8 @@ func TestServiceListPassesFiltersAndPage(t *testing.T) {
 
 	require.NotNil(t, repo.lastF.Race)
 	assert.Equal(t, uint8(4), *repo.lastF.Race)
+	require.NotNil(t, repo.lastF.Faction)
+	assert.Equal(t, catalog.FactionAlliance, *repo.lastF.Faction, "the repository gets the faction, the race sets are its concern")
 	require.NotNil(t, repo.lastF.GuildID)
 	assert.Equal(t, int32(21), *repo.lastF.GuildID)
 	require.NotNil(t, repo.lastF.GuildName)
@@ -297,3 +350,5 @@ func mustQuery(raw string) url.Values {
 	}
 	return q
 }
+
+func factionPtr(f catalog.Faction) *catalog.Faction { return &f }

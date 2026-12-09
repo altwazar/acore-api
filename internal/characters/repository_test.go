@@ -1,10 +1,19 @@
 package characters
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"acore-api/internal/catalog"
 )
 
 // likePattern is the whole SQL surface of both search filters, ?name= on
@@ -56,4 +65,76 @@ func TestFilterArgsBuildsBothSearchPatterns(t *testing.T) {
 	bare := filterArgs(Filters{})
 	assert.False(t, bare.GuildNameLike.Valid, "no guild term means a NULL parameter")
 	assert.False(t, bare.NameLike.Valid, "no name term means a NULL parameter")
+}
+
+// nullFaction is the whole SQL surface of ?faction=: the queries read a flag, '1' for Alliance
+// and '0' for Horde, and pick the race set of that faction. An unset filter must arrive NULL so
+// the "narg IS NULL" guard disables the predicate; a value that is neither of the two must arrive
+// as something that matches no row rather than as NULL, which would switch the filter off.
+func TestNullFactionMapsToFactionFlags(t *testing.T) {
+	alliance, horde := catalog.FactionAlliance, catalog.FactionHorde
+
+	allianceArg := nullFaction(&alliance)
+	require.True(t, allianceArg.Valid)
+	assert.Equal(t, "1", allianceArg.String)
+
+	hordeArg := nullFaction(&horde)
+	require.True(t, hordeArg.Valid)
+	assert.Equal(t, "0", hordeArg.String)
+
+	assert.False(t, nullFaction(nil).Valid, "no faction means a NULL parameter")
+
+	unknown := catalog.Faction("Yu'lon")
+	escaped := nullFaction(&unknown)
+	require.True(t, escaped.Valid, "an unknown faction is not the same as no filter")
+	assert.NotContains(t, []string{"1", "0"}, escaped.String, "an unknown faction matches no race set")
+}
+
+// The race sets of the faction filter live twice: as the dictionary in internal/catalog, which
+// names the faction of a race in the response, and as the two IN lists in the SQL of every list
+// query, which does the filtering. Nothing at compile time ties them together, so this test reads
+// the query file and fails when one of the two drifts - a silently different set would answer a
+// list whose own faction field contradicts the filter that produced it.
+func TestFactionRaceSetsMatchTheCatalog(t *testing.T) {
+	queries, err := os.ReadFile(filepath.Join("..", "..", "db", "queries", "characters", "characters.sql"))
+	require.NoError(t, err, "the guard reads the queries it protects")
+	sql := string(queries)
+
+	// Every query of the file carries the predicate: the count and one per sortable field
+	// and direction, each reading the placeholder three times (the IS NULL guard and the two
+	// branches of the CASE).
+	names := regexp.MustCompile(`(?m)^-- name: `).FindAllString(sql, -1)
+	require.NotEmpty(t, names, "the queries file must hold the list queries")
+	for _, branch := range []string{
+		"sqlc.narg(faction) IS NULL",
+		"CASE WHEN sqlc.narg(faction) = '1' THEN c.race IN",
+		"WHEN sqlc.narg(faction) = '0' THEN c.race IN",
+	} {
+		assert.Equalf(t, len(names), strings.Count(sql, branch),
+			"предикат faction должен быть в каждом из %d запросов: %q", len(names), branch)
+	}
+
+	// Both IN lists of the SQL are read back as sets of race ids.
+	sets := map[string][]uint8{}
+	for _, match := range regexp.MustCompile(`c\.race IN \(([^)]*)\)`).FindAllStringSubmatch(sql, -1) {
+		var ids []uint8
+		for _, raw := range strings.Split(match[1], ",") {
+			id, err := strconv.ParseUint(strings.TrimSpace(raw), 10, 8)
+			require.NoErrorf(t, err, "раса %q в SQL должна быть числом", raw)
+			ids = append(ids, uint8(id))
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		sets[strings.Join(strings.Fields(fmt.Sprint(ids)), ",")] = ids
+	}
+	require.Len(t, sets, 2, "в запросах должны быть ровно два набора рас: Альянс и Орда")
+
+	for _, faction := range []catalog.Faction{catalog.FactionAlliance, catalog.FactionHorde} {
+		want := catalog.RacesByFaction(faction)
+		key := strings.Join(strings.Fields(fmt.Sprint(want)), ",")
+		require.Containsf(t, sets, key,
+			"набор рас %s из internal/catalog (%v) отсутствует в SQL-предикате faction", faction, want)
+	}
+	assert.NotContains(t, sets, strings.Join(strings.Fields(fmt.Sprint(append(
+		catalog.RacesByFaction(catalog.FactionAlliance), catalog.RacesByFaction(catalog.FactionHorde)...))), ","),
+		"оба набора не должны сливаться в один: тогда faction не различает фракции")
 }

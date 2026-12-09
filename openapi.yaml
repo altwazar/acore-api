@@ -244,7 +244,10 @@ paths:
         строк (race=9 — NPC-раса, guildId=999), дают пустой список с total=0, а не 400;
         значения вне игрового диапазона id — 400. `?name=` и `?guildName=` — подстрочные
         регистронезависимые поиски по `characters.name` и `guild.name`; `meta.total`
-        описывает ровно ту же отфильтрованную выборку, что и страница.
+        описывает ровно ту же отфильтрованную выборку, что и страница. `?faction=` —
+        фильтр по выводимой фракции: это набор рас (Alliance 1, 3, 4, 7, 11; Horde
+        2, 5, 6, 8, 10), NPC-расы не принадлежат ни одной из них, поэтому `faction`
+        их не отдаёт вовсе — только `race`.
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
@@ -281,6 +284,18 @@ paths:
           schema:
             type: integer
             enum: [0, 1]
+        - name: faction
+          in: query
+          description: |
+            фракция, выводимая из расы: Alliance — расы 1, 3, 4, 7, 11, Horde — 2, 5, 6,
+            8, 10. Значения совпадают с полем `faction` ответа, регистр точный. Комбинация
+            с `race`, которой не существует (`faction=Horde&race=4`), — пустой список, а не
+            400; NPC-расы (9, 12..21) не принадлежат ни одной фракции, поэтому ни одно
+            значение фильтра их не отдаёт
+          schema:
+            type: string
+            enum: [all, Alliance, Horde]
+            default: all
         - name: guildId
           in: query
           description: точный id гильдии (guild.guildid)

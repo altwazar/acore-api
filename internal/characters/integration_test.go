@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	gendb "acore-api/db/gen/characters"
+	"acore-api/internal/catalog"
 	"acore-api/internal/platform/httpx"
 )
 
@@ -190,6 +191,122 @@ func TestIntegrationCharactersValueFilters(t *testing.T) {
 		{"gender=1", 32},
 		{"guildId=999", 0},
 		{"guildName=NoSuchGuild", 0}, // a search term that simply does not occur
+	}
+	for _, tc := range cases {
+		_, meta := ask(t, svc, tc.query+"&perPage=100")
+		assert.Equalf(t, tc.total, meta.Total, "query %q", tc.query)
+	}
+}
+
+// The ?faction= fixture numbers, measured on this seed
+// (discovery/endpoint/api/v1/characters/12-faction-filter.sql): 22 characters of the 58 are
+// Alliance (races 1, 3, 4, 7, 11) and 36 are Horde (2, 5, 6, 8, 10). The two sets partition the
+// roster, because the seed carries no NPC race.
+func TestIntegrationCharactersFactionFilter(t *testing.T) {
+	svc := integrationService(t)
+
+	for _, tc := range []struct {
+		query   string
+		total   int64
+		faction string
+	}{
+		{"faction=Alliance", 22, "Alliance"},
+		{"faction=Horde", 36, "Horde"},
+		{"faction=Alliance&isBot=true", 22, "Alliance"},
+		{"faction=Alliance&isBot=false", 0, "Alliance"}, // the seven player characters are all Horde
+		{"faction=Horde&isBot=false", 7, "Horde"},
+		{"faction=Horde&race=4", 0, "Horde"}, // a NightElf cannot be Horde: a valid empty selection
+		{"faction=Alliance&race=4", 7, "Alliance"},
+		{"faction=Alliance&race=9", 0, "Alliance"}, // an NPC race belongs to neither faction
+	} {
+		cards, meta := ask(t, svc, tc.query+"&perPage=100")
+		assert.Equalf(t, tc.total, meta.Total, "query %q", tc.query)
+		assert.Lenf(t, cards, int(tc.total), "query %q: the page matches the total", tc.query)
+		for _, card := range cards {
+			require.NotNilf(t, card.Faction, "query %q: card %d has no faction field", tc.query, card.ID)
+			assert.Equalf(t, tc.faction, *card.Faction,
+				"query %q: card %d is race %d, its faction is %s", tc.query, card.ID, card.Race, *card.Faction)
+		}
+	}
+
+	// The two factions split the roster exactly: nothing is counted twice and nothing is lost.
+	alliance, meta := ask(t, svc, "faction=Alliance&perPage=100")
+	require.Len(t, alliance, 22)
+	assert.Equal(t, int64(22), meta.Total)
+	horde, meta := ask(t, svc, "faction=Horde&perPage=100")
+	require.Len(t, horde, 36)
+	assert.Equal(t, int64(36), meta.Total)
+	all, meta := ask(t, svc, "faction=all&perPage=100")
+	assert.Equal(t, int64(58), meta.Total, "faction=all is the unfiltered list")
+	assert.Equal(t, 58, len(alliance)+len(horde), "the two factions partition the roster")
+
+	seen := make(map[int32]string, 58)
+	for _, card := range append(alliance, horde...) {
+		require.NotContainsf(t, seen, card.ID, "card %d answers both factions", card.ID)
+		seen[card.ID] = *card.Faction
+	}
+	for _, card := range all {
+		if card.Faction == nil {
+			continue // a race the catalog does not know carries no faction field
+		}
+		assert.Equalf(t, *card.Faction, seen[card.ID], "card %d: the filter and the field disagree", card.ID)
+	}
+
+	// The faction is a race set, so the SQL sets and the Go dictionary that names the field
+	// must agree on every race the seed has.
+	for _, card := range all {
+		faction, ok := catalog.FactionOf(uint8(card.Race))
+		if !ok {
+			assert.Nil(t, card.Faction, "race %d is outside the dictionary, so it has no faction field", card.Race)
+			continue
+		}
+		require.NotNil(t, card.Faction)
+		assert.Equal(t, string(faction), *card.Faction)
+	}
+}
+
+// The faction predicate has to sit in all seventeen queries, not only in the count: a list query
+// that lost it would answer rows of the other faction under one particular sort. Looping over the
+// sort allowlist is what catches that, and the total of every page keeps describing the selection.
+func TestIntegrationCharactersFactionFilterUnderEverySort(t *testing.T) {
+	svc := integrationService(t)
+
+	for _, field := range sortableFields {
+		for _, order := range []string{"asc", "desc"} {
+			query := fmt.Sprintf("faction=Horde&sort=%s&order=%s&perPage=100", field, order)
+			cards, meta := ask(t, svc, query)
+			require.Lenf(t, cards, 36, "query %q", query)
+			assert.Equalf(t, int64(36), meta.Total, "query %q", query)
+			for _, card := range cards {
+				require.NotNilf(t, card.Faction, "query %q: card %d has no faction", query, card.ID)
+				assert.Equalf(t, "Horde", *card.Faction, "query %q: card %d is %s", query, card.ID, *card.Faction)
+			}
+			assertSorted(t, cards, field, order == "desc")
+		}
+	}
+}
+
+// faction composes with the two searches the way the other filters do, and the two factions split
+// each searched selection: 17 plus 23 members of a guild name containing "e" are the 40 the guild
+// search alone answers, 14 plus 23 characters whose name contains "a" are its 37.
+func TestIntegrationCharactersFactionFilterCombines(t *testing.T) {
+	svc := integrationService(t)
+
+	cases := []struct {
+		query string
+		total int64
+	}{
+		{"guildName=e", 40},
+		{"faction=Alliance&guildName=e", 17},
+		{"faction=Horde&guildName=e", 23},
+		{"name=a", 37},
+		{"faction=Alliance&name=a", 14},
+		{"faction=Horde&name=a", 23},
+		{"guildName=restless", 7},
+		{"faction=Horde&guildName=restless", 7},
+		{"faction=Alliance&guildName=restless", 0},
+		{"faction=Horde&name=ke", 2}, // Kealori and Keles, both Horde
+		{"faction=Alliance&name=ke", 0},
 	}
 	for _, tc := range cases {
 		_, meta := ask(t, svc, tc.query+"&perPage=100")

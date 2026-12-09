@@ -118,6 +118,13 @@ show GET '/api/v1/characters?isBot=false&perPage=10'
 show GET '/api/v1/characters?guildName=Restless%20Fools&sort=name'
 show GET '/api/v1/characters?guildId=21&isBot=true'
 show GET '/api/v1/characters?race=4&class=11&gender=1&perPage=5'
+# ?faction= filters by the faction the card derives from race: Alliance is races
+# 1, 3, 4, 7, 11 and Horde is 2, 5, 6, 8, 10. On this seed all seven player characters
+# are Horde, so faction=Alliance&isBot=false is an empty list, and a combination that
+# cannot exist (faction=Horde&race=4) is an empty list too, not a 400.
+show GET '/api/v1/characters?faction=Horde&perPage=5'
+show GET '/api/v1/characters?faction=Alliance&isBot=false'
+show GET '/api/v1/characters?faction=Horde&race=4'
 # The ?name= search is a case-insensitive substring: characters.name is stored in
 # utf8mb4_bin, so the query lowercases both sides of the LIKE and these two agree.
 show GET '/api/v1/characters?name=ke&sort=name'
@@ -267,6 +274,7 @@ show GET '/api/v1/characters?perPage=101'
 show GET '/api/v1/characters?sort=faction'
 show GET '/api/v1/characters?race=99'
 show GET '/api/v1/characters?isBot=yes'
+show GET '/api/v1/characters?faction=alliance'
 show GET '/api/v1/characters?locale=xxYY'
 show GET '/api/v1/characters?name=%20'
 show GET '/api/v1/characters?guildName=%20'

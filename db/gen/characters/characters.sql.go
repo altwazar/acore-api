@@ -20,6 +20,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -30,6 +33,7 @@ type CountCharactersParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -77,6 +81,16 @@ type CountCharactersParams struct {
 // rows the scan is cheap, and any optimization will be a separate stage that does not
 // touch the frozen db/schema.
 //
+// faction is a derived filter: the characters table has no faction column, the faction follows
+// from the race (README.md, "Фракция"). The parameter is the flag the CASE reads - '1' is
+// Alliance, '0' is Horde, NULL is "not filtered" - and both race sets are spelled out, so an NPC
+// race (9, 12..21) is in neither list and matches neither value; the CASE has no ELSE, so such a
+// row yields NULL and the predicate is not satisfied. The sets repeat the dictionary in
+// internal/catalog/races.go: the response side reads the Go map, the filter side reads this SQL,
+// and TestFactionRaceSetsMatchTheCatalog keeps the two from drifting apart. Why the parameter is
+// compared with literals rather than the race set being compared with it (the isBot shape) is
+// measured in discovery/endpoint/api/v1/characters/12-faction-filter.sql, section 2.
+//
 // guild_name_like is the same shape over guild.name: the ?guildName= filter stopped being a
 // whole-name match, "(? IS NULL OR g.name = ?)" became a LIKE (measurements in
 // discovery/endpoint/api/v1/characters/06-guild-filter.sql).
@@ -105,6 +119,9 @@ func (q *Queries) CountCharacters(ctx context.Context, arg CountCharactersParams
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -130,6 +147,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -142,6 +162,7 @@ type ListCharactersByClassAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -170,6 +191,9 @@ func (q *Queries) ListCharactersByClassAsc(ctx context.Context, arg ListCharacte
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -223,6 +247,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -235,6 +262,7 @@ type ListCharactersByClassDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -263,6 +291,9 @@ func (q *Queries) ListCharactersByClassDesc(ctx context.Context, arg ListCharact
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -316,6 +347,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -328,6 +362,7 @@ type ListCharactersByGenderAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -356,6 +391,9 @@ func (q *Queries) ListCharactersByGenderAsc(ctx context.Context, arg ListCharact
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -409,6 +447,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -421,6 +462,7 @@ type ListCharactersByGenderDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -449,6 +491,9 @@ func (q *Queries) ListCharactersByGenderDesc(ctx context.Context, arg ListCharac
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -502,6 +547,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -514,6 +562,7 @@ type ListCharactersByGuildNameAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -542,6 +591,9 @@ func (q *Queries) ListCharactersByGuildNameAsc(ctx context.Context, arg ListChar
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -595,6 +647,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -607,6 +662,7 @@ type ListCharactersByGuildNameDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -635,6 +691,9 @@ func (q *Queries) ListCharactersByGuildNameDesc(ctx context.Context, arg ListCha
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -688,6 +747,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -700,6 +762,7 @@ type ListCharactersByIDAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -728,6 +791,9 @@ func (q *Queries) ListCharactersByIDAsc(ctx context.Context, arg ListCharactersB
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -781,6 +847,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -793,6 +862,7 @@ type ListCharactersByIDDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -821,6 +891,9 @@ func (q *Queries) ListCharactersByIDDesc(ctx context.Context, arg ListCharacters
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -874,6 +947,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -886,6 +962,7 @@ type ListCharactersByIsBotAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -914,6 +991,9 @@ func (q *Queries) ListCharactersByIsBotAsc(ctx context.Context, arg ListCharacte
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -967,6 +1047,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -979,6 +1062,7 @@ type ListCharactersByIsBotDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1007,6 +1091,9 @@ func (q *Queries) ListCharactersByIsBotDesc(ctx context.Context, arg ListCharact
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -1060,6 +1147,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -1072,6 +1162,7 @@ type ListCharactersByLevelAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1100,6 +1191,9 @@ func (q *Queries) ListCharactersByLevelAsc(ctx context.Context, arg ListCharacte
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -1153,6 +1247,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -1165,6 +1262,7 @@ type ListCharactersByLevelDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1193,6 +1291,9 @@ func (q *Queries) ListCharactersByLevelDesc(ctx context.Context, arg ListCharact
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -1246,6 +1347,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -1258,6 +1362,7 @@ type ListCharactersByNameAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1286,6 +1391,9 @@ func (q *Queries) ListCharactersByNameAsc(ctx context.Context, arg ListCharacter
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -1339,6 +1447,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -1351,6 +1462,7 @@ type ListCharactersByNameDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1379,6 +1491,9 @@ func (q *Queries) ListCharactersByNameDesc(ctx context.Context, arg ListCharacte
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -1432,6 +1547,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -1444,6 +1562,7 @@ type ListCharactersByRaceAscParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1472,6 +1591,9 @@ func (q *Queries) ListCharactersByRaceAsc(ctx context.Context, arg ListCharacter
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,
@@ -1525,6 +1647,9 @@ LEFT JOIN acore_characters.guild AS g ON g.guildid = gm.guildid
 WHERE (? IS NULL OR c.race = ?)
   AND (? IS NULL OR c.class = ?)
   AND (? IS NULL OR c.gender = ?)
+  AND (? IS NULL
+       OR (CASE WHEN ? = '1' THEN c.race IN (1, 3, 4, 7, 11)
+                WHEN ? = '0' THEN c.race IN (2, 5, 6, 8, 10) END))
   AND (? IS NULL OR gm.guildid = ?)
   AND (? IS NULL OR LOWER(g.name) LIKE LOWER(?))
   AND (? IS NULL OR (a.username LIKE 'rndbot%') = ?)
@@ -1537,6 +1662,7 @@ type ListCharactersByRaceDescParams struct {
 	Race          sql.NullInt16
 	Class         sql.NullInt16
 	Gender        sql.NullInt16
+	Faction       interface{}
 	GuildID       sql.NullInt32
 	GuildNameLike sql.NullString
 	IsBot         sql.NullString
@@ -1565,6 +1691,9 @@ func (q *Queries) ListCharactersByRaceDesc(ctx context.Context, arg ListCharacte
 		arg.Class,
 		arg.Gender,
 		arg.Gender,
+		arg.Faction,
+		arg.Faction,
+		arg.Faction,
 		arg.GuildID,
 		arg.GuildID,
 		arg.GuildNameLike,

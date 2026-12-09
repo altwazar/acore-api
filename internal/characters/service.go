@@ -22,6 +22,8 @@ const defaultPerPage = 50
 // sortableFields is the ?sort= allowlist: every field of the response that exists in
 // the database. faction is deliberately absent - it is derived from race, and sorting
 // by it would mean ordering by a CASE expression the discovery stage never measured.
+// Filtering by faction is a different matter and does exist: ?faction= is a race set,
+// see parseFactionFilter.
 // guildName sorts by the guild column with the guild-less characters last (NULL order
 // in MySQL: first asc, last desc).
 var sortableFields = []string{"id", "name", "level", "gender", "race", "class", "isBot", "guildName"}
@@ -29,9 +31,14 @@ var sortableFields = []string{"id", "name", "level", "gender", "race", "class", 
 // Query is a validated list request: parsed pagination, sorting, locale and the
 // filter values, all in their Go types. The handler passes it to the service as is.
 type Query struct {
-	Race    *uint8
-	Class   *uint8
-	Gender  *uint8
+	Race   *uint8
+	Class  *uint8
+	Gender *uint8
+	// Faction is the ?faction= filter: one of the two factions the catalog knows. The
+	// characters table has no faction column, so the filter is a race set on the SQL side
+	// (repository.nullFaction turns the value into the flag the CASE reads); the response
+	// field faction of the same card is derived from race by catalog.FactionOf.
+	Faction *catalog.Faction
 	GuildID *int32
 	// GuildName is the ?guildName= search term: a case-insensitive substring of the guild
 	// name, already trimmed. The parameter used to match the whole name, and that is the
@@ -54,6 +61,7 @@ func (q Query) filters() Filters {
 		Race:      q.Race,
 		Class:     q.Class,
 		Gender:    q.Gender,
+		Faction:   q.Faction,
 		GuildID:   q.GuildID,
 		GuildName: q.GuildName,
 		Name:      q.Name,
@@ -101,6 +109,9 @@ func ParseQuery(q url.Values, defLocale string) (Query, error) {
 	if parsed.Gender, err = parseUint8Filter(q.Get("gender"), "gender", catalog.GenderMale, catalog.MaxGenderValue); err != nil {
 		return Query{}, err
 	}
+	if parsed.Faction, err = parseFactionFilter(q.Get("faction")); err != nil {
+		return Query{}, err
+	}
 	if parsed.GuildID, err = parseGuildIDFilter(q.Get("guildId")); err != nil {
 		return Query{}, err
 	}
@@ -128,6 +139,29 @@ func parseUint8Filter(raw string, name string, min, max uint8) (*uint8, error) {
 	}
 	v := uint8(n)
 	return &v, nil
+}
+
+// parseFactionFilter reads the tri-state all|Alliance|Horde, the same shape as isBot: an
+// absent parameter and "all" both mean "no filtering", anything else is one of the two
+// factions. The two names are spelled exactly as the faction field of the response spells
+// them, so a client can send back what it read; the values are not case folded, because a
+// filter that silently accepted a variant would have to keep accepting every other one.
+// There is no value for a race no faction claims: the NPC races (9, 12..21) are outside both
+// sets, so ?faction= never answers them - they stay reachable through ?race= only.
+func parseFactionFilter(raw string) (*catalog.Faction, error) {
+	switch raw {
+	case "", "all":
+		return nil, nil
+	case string(catalog.FactionAlliance):
+		alliance := catalog.FactionAlliance
+		return &alliance, nil
+	case string(catalog.FactionHorde):
+		horde := catalog.FactionHorde
+		return &horde, nil
+	default:
+		return nil, fmt.Errorf("parameter faction must be all, %s or %s: %q",
+			catalog.FactionAlliance, catalog.FactionHorde, raw)
+	}
 }
 
 func parseGuildIDFilter(raw string) (*int32, error) {
