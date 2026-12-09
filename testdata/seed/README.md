@@ -43,7 +43,7 @@
 | `24-aowow-talent-tree.sql` | 892 | `aowow.dbc_talent` (вся таблица: узлы деревьев, позиции, prereq, ранк-спеллы) |
 | `25-aowow-talent-tab.sql` | 33 | `aowow.dbc_talenttab` (вся таблица: деревья, `classMask`, `tabNumber`, иконка) |
 | `26-aowow-spell-icon.sql` | 675 | `aowow.dbc_spellicon` (иконки всех талантовых спеллов, только `id` и `iconPath`) |
-| `27-aowow-spell-talent.sql` | 2695 | `aowow.dbc_spell` (ранк-спеллы талантов — 2310 — плюс замыкание по токенам `$NNNN` их описаний — ещё 385: `id`, `name_loc0`, `description_loc0`, `iconId` и колонки эффекта для `spellData`; колонки — только читаемые endpoint-ом, остальные NOT NULL-колонки таблица отдаёт нулями, файл снимает `STRICT_TRANS_TABLES` на время загрузки) |
+| `27-aowow-spell-talent.sql` | 2695 | `aowow.dbc_spell` (ранк-спеллы талантов — 2310 — плюс замыкание по токенам `$NNNN` их описаний — ещё 385: `id`, все шесть `name_loc*`/`description_loc*` — их читает выбор локали, `iconId` и колонки эффекта для `spellData`; колонки — только читаемые endpoint-ом, остальные NOT NULL-колонки таблица отдаёт нулями, файл снимает `STRICT_TRANS_TABLES` на время загрузки) |
 | `28-aowow-spellduration.sql` | 29 | `aowow.dbc_spellduration` (длительности `$d` для спеллов сида: `id`, `baseTime`) |
 | `29-aowow-spellradius.sql` | 12 | `aowow.dbc_spellradius` (радиусы `$aN` для спеллов сида: `id`, `radiusMin`, `radiusMax`) |
 
@@ -198,14 +198,19 @@
 - из `aowow` для карточки выгружаются только числа (`aowow_achievement`: id и очки, `aowow_talents`:
   id, класс, ветка, позиции, спелл, ранг) — подписи карточки живут в словарях `internal/catalog`.
   Снаряжение и таланты берут из `aowow` и тексты: строку иконки (`dbc_itemdisplayinfo.inventoryIcon1`,
-  `dbc_spellicon.iconPath`), имена зачарований, суффиксов и сетов (`name_loc0`), имена и описания
-  ранк-спеллов талантов (`dbc_spell.name_loc0`, `description_loc0`) — других источников иконок и
-  текстов талантов на сервере нет (`discovery/endpoint/api/v1/equipment/02-icon.sql`,
-  `discovery/endpoint/api/v1/talents/02-tree-catalog.sql`); имена и описания содержат только
+  `dbc_spellicon.iconPath`), имена зачарований, суффиксов и сетов и имена и описания ранк-спеллов
+  талантов — все шесть loc-колонок этих текстов (`name_loc{0,2,3,4,6,8}`,
+  `description_loc{0,2,3,4,6,8}`), потому что запрос выбирает колонку по локали с фолбэком на
+  `loc0`; других источников иконок и текстов талантов на сервере нет
+  (`discovery/endpoint/api/v1/equipment/02-icon.sql`,
+  `discovery/endpoint/api/v1/talents/02-tree-catalog.sql`,
+  `discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`); имена и описания содержат только
   игровые тексты (тултипы с кодами подстановки) и служебные пути иконок. Локализованные имена
   предметов (`item_template_locale.Name`) — игровые тексты из `acore_world`, в сидах они есть для
-  всех восьми локалей, поэтому файлы сидов снаряжения не ASCII; описания талантов в `aowow`
-  заполнены только для enUS, многострочные приходят как есть (`\n` внутри значения), а `iconPath`
+  всех восьми локалей, поэтому файлы сидов снаряжения не ASCII; loc-колонки `aowow` на сервере
+  пусты или равны `loc0` (замер — discovery-файл локалей), поэтому в сидах они едут как есть
+  (NULL/копии `loc0`) — честная фикстура под будущий импорт переводов; описания талантов
+  многострочные приходят как есть (`\n` внутри значения), а `iconPath`
   содержит обратные слеши — `make-seed.sh` экранирует их для SQL-литералов;
 
 Имена аккаунтов, гильдий и персонажей — игровые, из открытого ростера. Проверка «секретов нет» —

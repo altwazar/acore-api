@@ -15,11 +15,15 @@
 - Ключи JSON и параметры — lowerCamelCase. Даты — RFC3339 UTC (в списке персонажей дат нет,
   карточка отдаёт `creationDate` и `lastSeenAt`).
 - Локаль: `?locale=`, allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`,
-  молчание параметра — `API_DEFAULT_LOCALE`. Ответ echoes в `meta.locale`. Для `enUS`
-  читаются базовые колонки `acore_*`, для остальных — таблицы `*_locale` (в списке персонажей
-  и в карточке локализуемых полей пока нет: имена рас, классов, навыков и веток талантов —
-  словари Go, у них одна варианта; имена предметов в экипировке локалируются
-  `item_template_locale`).
+  молчание параметра — `API_DEFAULT_LOCALE`. Ответ echoes в `meta.locale`. Текст и его
+  локализация берутся из своего источника: для текстов `acore_*` — базовые колонки (enUS)
+  и таблицы `*_locale`, для текстов `aowow` — его loc-колонки `*_loc{0,2,3,4,6,8}`
+  (enUS, frFR, deDE, zhCN, esES, ruRU) с фолбэком на `loc0`; колонок koKR/esMX/zhTW в
+  `aowow` нет, они читают `loc0` (`discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`).
+  В списке персонажей и в карточке локализуемых полей нет: имена рас, классов, навыков и
+  веток талантов — словари Go, у них одна варианта; имена предметов в экипировке
+  локалируются `item_template_locale`; loc-колонки `aowow` на этом сервере пусты, поэтому
+  справочные тексты (`aowow`) отвечаются на enUS при любой локали.
 - Полей, которых нет в базе, в ответе нет вовсе: дата сдачи квестов, история боёв арены,
   банк гильдии, трансмог, рейдовые логи, вставленные в сокеты камни, пресеты экипировки.
   Это же правило к блокам карточки — `guild` у персонажа
@@ -483,8 +487,9 @@ zero: "0"`, и у неизвестного id: `Character with id 999999 not fou
 - Иконка — `icon`, имя файла в нижнем регистре без расширения (`aowow.dbc_itemdisplayinfo`);
   путь к файлу строит фронт: `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg`.
 - Имя предмета локализуется `?locale=` через `item_template_locale` (для `enUS` — базовая
-  колонка `item_template.name`). Остальные тексты от локали не зависят: ключи словарей Go и
-  строки справочника `aowow`, они только в enUS (Known data gaps).
+  колонка `item_template.name`). Справочные имена `aowow` (зачарование, суффикс, сет,
+  бонус сокетов) читаются из `name_loc*` по локали с фолбэком на `loc0`; ячейки пусты —
+  ответ enUS при любой локали (Known data gaps). Ключи словарей Go от локали не зависят.
 - Полей, которых у предмета нет, в ответе нет: `durabilityCurrent`/`durabilityMax` — парой и
   только у вещей, которые могут носитьиться; `delay` и `damages` — только у оружия (`delay`
   идёт вместе с `damages`, у не-оружия это заполняющая тысяча шаблона); `containerSlots` —
@@ -595,7 +600,9 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/
 ```
 
 При `?locale=ruRU` имена предметов читаются из `item_template_locale` — шлем 2507 становится
-`"Шлем Гумберта"`; коды, словари и справочные тексты от локали не меняются.
+`"Шлем Гумберта"`; коды и словари от локали не меняются, а справочные имена `aowow`
+(суффикс, зачарование, сет) выбираются из loc-колонок с фолбэком на `loc0` — на этом
+сервере они пусты, поэтому текст тот же.
 
 ## Таланты: `GET /api/v1/characters/{id}/talents` и `GET /api/v1/characters/by-name/{name}/talents`
 
@@ -621,8 +628,8 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/
   найден-то персонаж. Это отличие от карточки, где блок `talents` при нуле строк
   отсутствует.
 - Правила `{id}` и `{name}`, ответы 400/404 — те же, что у карточки и экипировки.
-- Тексты талантов в `aowow` только в enUS: `?locale=` проверяется и возвращается в
-  `meta.locale`, но ничего не выбирает (Known data gaps).
+- Ответ состоит из id и чисел — текстов в нём нет (имена и описания берёт справочник
+  деревьев), `?locale=` проверяется и возвращается в `meta.locale`.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/2507/talents'
@@ -878,8 +885,10 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'
   классов, а фронт по основе строит пути
   `/images/wow/talents/{backgrounds,icons}/<image>.jpg` и
   `/images/wow/talents/trees/<image>.gif` (`03-tree-art.sql`).
-- Тексты только в enUS: `?locale=` проверяется и возвращается в `meta.locale`,
-  ничего не выбирая.
+- Тексты выбираются из loc-колонок `aowow` по `?locale=` (`name_loc*`/`description_loc*`,
+  фолбэк на `loc0`; koKR/esMX/zhTW читают `loc0`), но локализованные ячейки на этом
+  сервере пусты — ответ одинаков для любой локали (Known data gaps,
+  `discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`).
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/catalog/talent-trees'

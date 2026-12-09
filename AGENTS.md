@@ -89,7 +89,14 @@ timestamp-дефолты съедут).
 - Локаль: параметр `?locale=`, дефолт из `API_DEFAULT_LOCALE` (`enUS`); allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`
   (`internal/catalog.Locales`, список подтверждён в `acore_*` таблицах `*_locale`, см.
   `discovery/endpoint/api/v1/characters/08-dictionaries.sql`).
-  Для `enUS` - базовые колонки `acore_*`, для остальных - только таблицы `*_locale`, без fallback на `aowow`.
+  Текст и его локализация берутся из одного источника: для текстов `acore_*` - базовые
+  колонки (enUS) и таблицы `*_locale` (LEFT JOIN + COALESCE/NULLIF); для текстов `aowow` -
+  собственные loc-колонки `*_loc{0,2,3,4,6,8}` = enUS, frFR, deDE, zhCN, esES, ruRU
+  (позицию считает `catalog.AowowLocIndex`, в SQL - `ELT` + фолбэк `COALESCE(NULLIF(...,''), loc0)`);
+  колонок koKR/esMX/zhTW в `aowow` нет, они читают `loc0`.
+  Замеры покрытия и семантика суффиксов - `discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`
+  (на этом сервере локализованные ячейки `aowow` пусты - ответ пока enUS при любой локали,
+  механизм заложен под будущий импорт переводов).
 - Списочные фильтры - только явно разрешённые (allowlist) поля, никаких «любая колонка».
   Неизвестный query-параметр не ошибка: он игнорируется, ответ остаётся отфильтрованным по известным
   (опечатка в имени фильтра не должна ломать клиент). Боты: `?isBot=all|true|false` (дефолт `all`),
