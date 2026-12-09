@@ -47,6 +47,29 @@ SELECT id, name_loc0, effect1BasePoints, effect2BasePoints, procChance
   FROM aowow.dbc_spell WHERE id IN (10060, 11189, 11247, 11083, 11103, 12281) ORDER BY id;
 -- dieSides > 1 renders a range ("between X and Y"): X = basePoints + 1, Y = X + dieSides - 1.
 
+-- basePoints lives in the SLOT even when the effect itself was removed, and the client
+-- reads $sN from the slot regardless of effectId: 16 rank spells carry "$s2" with
+-- effect2Id = 0, 19 carry "$s3" with effect3Id = 0, and 34 of those 35 slot reads are
+-- non-zero - that number IS the tooltip value. Blessing of Sanctuary 20911: effect1 is
+-- the -4 -> "-3%" damage aura, the "$s2%" strength/stamina lives in the empty slot 2
+-- (bp 9 -> 10); Heart of the Wild 17003 keeps "$s3" in empty slot 3 (bp 1 -> 2%); Mana
+-- Tide Totem 16190 takes its "$s2%" health from empty slot 2 (bp 9 -> 10). spellData
+-- exports all three slots unconditionally, so these codes expand - effectId does not.
+SELECT COUNT(*) AS s2_dead_slot FROM aowow.dbc_spell
+ WHERE id IN (SELECT spell FROM aowow.aowow_talents)
+   AND description_loc0 LIKE '%$s2%' AND effect2Id = 0;
+SELECT COUNT(*) AS s3_dead_slot FROM aowow.dbc_spell
+ WHERE id IN (SELECT spell FROM aowow.aowow_talents)
+   AND description_loc0 LIKE '%$s3%' AND effect3Id = 0;
+SELECT COUNT(*) AS bp_nonzero_in_dead FROM aowow.dbc_spell
+ WHERE id IN (SELECT spell FROM aowow.aowow_talents)
+   AND ((description_loc0 LIKE '%$s2%' AND effect2Id = 0 AND effect2BasePoints <> 0)
+     OR (description_loc0 LIKE '%$s3%' AND effect3Id = 0 AND effect3BasePoints <> 0));
+SELECT id, name_loc0, effect1Id, effect1BasePoints, effect2Id, effect2BasePoints,
+       effect3Id, effect3BasePoints
+  FROM aowow.dbc_spell WHERE id IN (20911, 17003, 16190);
+-- research: 16, 19, 34.
+
 -- 3. $d/$D: dbc_spell.durationId -> dbc_spellduration.baseTime, milliseconds, NO offset
 -- (Improved Counterspell silence 18469 -> 2000 = "for 2 sec"). There is no id 0 row in
 -- dbc_spellduration (instant spells simply carry durationId 0), so the read is a LEFT JOIN
