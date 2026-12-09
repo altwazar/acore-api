@@ -2,9 +2,12 @@ package talenttrees
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"math/bits"
 	"net/url"
+	"regexp"
+	"sort"
 	"strconv"
 
 	"acore-api/internal/catalog"
@@ -62,7 +65,129 @@ func (s *Service) List(ctx context.Context, class *uint8) ([]TreeDTO, error) {
 	for i, id := range order {
 		trees[i].Talents = nodes[id]
 	}
+	if err := s.attachSpellData(ctx, trees); err != nil {
+		return nil, err
+	}
 	return trees, nil
+}
+
+// spellTokenRe catches the spell-qualified substitution tokens of the rank
+// descriptions ($67s1, $7001d, $53817m1): the digits after $ are the referenced
+// spell id. It is the only $-form that starts with a digit - every other code
+// starts with a letter, '<', '{' or '/' (05-spelldata.sql, 1 and 5), so the digit
+// run cannot catch a false positive.
+var spellTokenRe = regexp.MustCompile(`\$[0-9]+`)
+
+// attachSpellData fills every tree's spellData map. The map closes over the tokens
+// it answers: its keys are the tree's rank spells plus every id its descriptions
+// name in a $NNNN token - one hop of closure, the referenced spells' own
+// descriptions are never shown, so their tokens are not followed
+// (05-spelldata.sql, 5). One repository read over the union of all trees' ids,
+// then the rows are distributed back per tree.
+func (s *Service) attachSpellData(ctx context.Context, trees []TreeDTO) error {
+	if len(trees) == 0 {
+		return nil
+	}
+	perTree := make([]map[int32]bool, len(trees))
+	union := map[int32]bool{}
+	for i, tree := range trees {
+		ids := map[int32]bool{}
+		for _, node := range tree.Talents {
+			for _, rank := range node.Ranks {
+				ids[rank.SpellID] = true
+				for _, tok := range spellTokenRe.FindAllString(rank.Description, -1) {
+					// int32 overflow is unreachable: dbc_spell ids are int32 and every
+					// id the token can name that parses goes through the read anyway.
+					if id, err := strconv.ParseInt(tok[1:], 10, 32); err == nil && id > 0 {
+						ids[int32(id)] = true
+					}
+				}
+			}
+		}
+		perTree[i] = ids
+		for id := range ids {
+			union[id] = true
+		}
+	}
+
+	spellIDs := make([]int32, 0, len(union))
+	for id := range union {
+		spellIDs = append(spellIDs, id)
+	}
+	sort.Slice(spellIDs, func(i, j int) bool { return spellIDs[i] < spellIDs[j] })
+
+	rows, err := s.repo.SpellData(ctx, spellIDs)
+	if err != nil {
+		return err
+	}
+	byID := make(map[int32]SpellDataDTO, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = spellDataOf(row)
+	}
+	for i := range trees {
+		data := make(map[string]SpellDataDTO, len(perTree[i]))
+		for id := range perTree[i] {
+			// A referenced id without a dbc_spell row drops out: the reference data
+			// can age, and one dangling token must not cost the whole tree
+			// (the fixtures close completely, 04-verify-fixtures.sql, 9).
+			if d, ok := byID[id]; ok {
+				data[strconv.Itoa(int(id))] = d
+			}
+		}
+		trees[i].SpellData = data
+	}
+	return nil
+}
+
+// spellDataOf shapes one raw row. durationMs is dbc_spellduration.baseTime verbatim
+// (the join answered 0 for durationId 0 - no id 0 row exists, 05-spelldata.sql, 3);
+// the three effect slots keep the fixed DBC order - effects[i] is effect(i+1), the
+// slot the $s(i+1) code reads - and an empty slot keeps its place with effectId 0,
+// because the order the codes appear in the sentence need not be the slot order
+// (05, 2). The offsets stay unapplied: basePoints and procChance travel as stored.
+func spellDataOf(row SpellRow) SpellDataDTO {
+	return SpellDataDTO{
+		DurationMs:  row.DurationMs,
+		ProcChance:  row.Procchance,
+		ProcCharges: row.Proccharges,
+		Effects: []EffectDTO{
+			effectOf(row.Effect1id, row.Effect1auraid, row.Effect1basepoints, row.Effect1diesides,
+				row.Effect1periode, row.Effect1miscvalue, row.Effect1miscvalueb,
+				row.Effect1triggerspell, row.Effect1chaintarget, row.Radius1Min, row.Radius1Max),
+			effectOf(row.Effect2id, row.Effect2auraid, row.Effect2basepoints, row.Effect2diesides,
+				row.Effect2periode, row.Effect2miscvalue, row.Effect2miscvalueb,
+				row.Effect2triggerspell, row.Effect2chaintarget, row.Radius2Min, row.Radius2Max),
+			effectOf(row.Effect3id, row.Effect3auraid, row.Effect3basepoints, row.Effect3diesides,
+				row.Effect3periode, row.Effect3miscvalue, row.Effect3miscvalueb,
+				row.Effect3triggerspell, row.Effect3chaintarget, row.Radius3Min, row.Radius3Max),
+		},
+	}
+}
+
+// effectOf reads the radius only when the LEFT JOIN found a dbc_spellradius row -
+// a zero radiusId has no row to find (05, 4) - and radiusMaxYards only when the row
+// spans a range; every radius row of the catalog has min == max, the one range row
+// of the table is referenced by no talent spell (05, 4).
+func effectOf(effectID, auraID, basePoints, dieSides, periode, miscValue, miscValueB,
+	triggerSpell, chainTarget int32, radiusMin, radiusMax sql.NullFloat64) EffectDTO {
+	effect := EffectDTO{
+		EffectID:       effectID,
+		AuraID:         auraID,
+		BasePoints:     basePoints,
+		DieSides:       dieSides,
+		PeriodeMs:      periode,
+		MiscValue:      miscValue,
+		MiscValueB:     miscValueB,
+		TriggerSpellID: triggerSpell,
+		ChainTarget:    chainTarget,
+	}
+	if radiusMin.Valid {
+		effect.RadiusYards = &radiusMin.Float64
+		if radiusMax.Valid && radiusMax.Float64 != radiusMin.Float64 {
+			effect.RadiusMaxYards = &radiusMax.Float64
+		}
+	}
+	return effect
 }
 
 // treeOf builds the tree block of a tree's first row. classMask is a single class

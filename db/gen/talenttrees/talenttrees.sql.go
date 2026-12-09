@@ -8,7 +8,156 @@ package gendb
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
+
+const listSpellData = `-- name: ListSpellData :many
+
+SELECT s.id,
+       COALESCE(d.baseTime, 0) AS duration_ms,
+       s.procChance, s.procCharges,
+       s.effect1Id, s.effect1AuraId, s.effect1BasePoints, s.effect1DieSides,
+       s.effect1Periode, s.effect1MiscValue, s.effect1MiscValueB,
+       s.effect1TriggerSpell, s.effect1ChainTarget,
+       r1.radiusMin AS radius1_min, r1.radiusMax AS radius1_max,
+       s.effect2Id, s.effect2AuraId, s.effect2BasePoints, s.effect2DieSides,
+       s.effect2Periode, s.effect2MiscValue, s.effect2MiscValueB,
+       s.effect2TriggerSpell, s.effect2ChainTarget,
+       r2.radiusMin AS radius2_min, r2.radiusMax AS radius2_max,
+       s.effect3Id, s.effect3AuraId, s.effect3BasePoints, s.effect3DieSides,
+       s.effect3Periode, s.effect3MiscValue, s.effect3MiscValueB,
+       s.effect3TriggerSpell, s.effect3ChainTarget,
+       r3.radiusMin AS radius3_min, r3.radiusMax AS radius3_max
+  FROM aowow.dbc_spell AS s
+  LEFT JOIN aowow.dbc_spellduration AS d ON d.id = s.durationId
+  LEFT JOIN aowow.dbc_spellradius AS r1 ON r1.id = s.effect1RadiusId
+  LEFT JOIN aowow.dbc_spellradius AS r2 ON r2.id = s.effect2RadiusId
+  LEFT JOIN aowow.dbc_spellradius AS r3 ON r3.id = s.effect3RadiusId
+ WHERE s.id IN (/*SLICE:ids*/?)
+ ORDER BY s.id
+`
+
+type ListSpellDataRow struct {
+	ID                  int32
+	DurationMs          int32
+	Procchance          int32
+	Proccharges         int32
+	Effect1id           int32
+	Effect1auraid       int32
+	Effect1basepoints   int32
+	Effect1diesides     int32
+	Effect1periode      int32
+	Effect1miscvalue    int32
+	Effect1miscvalueb   int32
+	Effect1triggerspell int32
+	Effect1chaintarget  int32
+	Radius1Min          sql.NullFloat64
+	Radius1Max          sql.NullFloat64
+	Effect2id           int32
+	Effect2auraid       int32
+	Effect2basepoints   int32
+	Effect2diesides     int32
+	Effect2periode      int32
+	Effect2miscvalue    int32
+	Effect2miscvalueb   int32
+	Effect2triggerspell int32
+	Effect2chaintarget  int32
+	Radius2Min          sql.NullFloat64
+	Radius2Max          sql.NullFloat64
+	Effect3id           int32
+	Effect3auraid       int32
+	Effect3basepoints   int32
+	Effect3diesides     int32
+	Effect3periode      int32
+	Effect3miscvalue    int32
+	Effect3miscvalueb   int32
+	Effect3triggerspell int32
+	Effect3chaintarget  int32
+	Radius3Min          sql.NullFloat64
+	Radius3Max          sql.NullFloat64
+}
+
+// spellData: the substitution data the rank tooltip templates reference (05-spelldata.sql).
+// One read by the IN-list of spell ids the service collected: every rank spell of the
+// answered trees plus every id those descriptions name in a $NNNN token (closure -
+// 05, 5). The columns are the raw Spell.dbc storage: basePoints/procChance hold the
+// display value minus one, baseTime is plain milliseconds, and no offset is applied here
+// - the rules are the contract, spelled out in openapi.yaml.
+//
+// dbc_spellduration and dbc_spellradius have no id 0 row (instant spells and spells with
+// no radius store durationId/radiusId 0), so the three joins are LEFT and the service
+// answers 0/absent when no row matched (05, 3 and 4). The tables are 29 and 12 rows in
+// the fixtures, the join cost is noise next to the IN-list.
+func (q *Queries) ListSpellData(ctx context.Context, ids []int32) ([]ListSpellDataRow, error) {
+	query := listSpellData
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSpellDataRow
+	for rows.Next() {
+		var i ListSpellDataRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DurationMs,
+			&i.Procchance,
+			&i.Proccharges,
+			&i.Effect1id,
+			&i.Effect1auraid,
+			&i.Effect1basepoints,
+			&i.Effect1diesides,
+			&i.Effect1periode,
+			&i.Effect1miscvalue,
+			&i.Effect1miscvalueb,
+			&i.Effect1triggerspell,
+			&i.Effect1chaintarget,
+			&i.Radius1Min,
+			&i.Radius1Max,
+			&i.Effect2id,
+			&i.Effect2auraid,
+			&i.Effect2basepoints,
+			&i.Effect2diesides,
+			&i.Effect2periode,
+			&i.Effect2miscvalue,
+			&i.Effect2miscvalueb,
+			&i.Effect2triggerspell,
+			&i.Effect2chaintarget,
+			&i.Radius2Min,
+			&i.Radius2Max,
+			&i.Effect3id,
+			&i.Effect3auraid,
+			&i.Effect3basepoints,
+			&i.Effect3diesides,
+			&i.Effect3periode,
+			&i.Effect3miscvalue,
+			&i.Effect3miscvalueb,
+			&i.Effect3triggerspell,
+			&i.Effect3chaintarget,
+			&i.Radius3Min,
+			&i.Radius3Max,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listTalentTreeNodes = `-- name: ListTalentTreeNodes :many
 

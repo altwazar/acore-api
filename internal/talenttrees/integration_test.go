@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +25,9 @@ import (
 // without TEST_DB_HOST they skip, exactly like the other features' ones. The expected
 // numbers are the fixture coverage written in testdata/seed/README.md and verified by
 // discovery/endpoint/api/v1/talents/04-verify-fixtures.sql: the whole tree reference
-// loaded (892 dbc_talent nodes, 33 dbc_talenttab trees, 2310 rank spells, 675 icons),
-// so the catalog answers the full 30 class trees over 829 class nodes.
+// loaded (892 dbc_talent nodes, 33 dbc_talenttab trees, 2695 rank and closure spells,
+// 675 icons, 29 durations, 12 radii), so the catalog answers the full 30 class trees
+// over 829 class nodes.
 
 func integrationDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -99,6 +101,15 @@ func TestIntegrationCatalogComplete(t *testing.T) {
 				assert.Equalf(t, i+1, rank.Rank, "talent %d rank numbers are a run from 1", node.ID)
 				assert.Greaterf(t, rank.SpellID, int32(0), "talent %d rank %d has a spell", node.ID, i+1)
 				assert.NotEmptyf(t, rank.Description, "talent %d rank %d has a description", node.ID, i+1)
+
+				// spellData closes over the answer: every rank spell has an entry, and
+				// so does every $NNNN token its description names (05-spelldata.sql, 5).
+				assert.Containsf(t, tree.SpellData, strconv.Itoa(int(rank.SpellID)),
+					"tree %d spellData must carry rank spell %d", tree.TreeID, rank.SpellID)
+				for _, tok := range spellTokenRe.FindAllString(rank.Description, -1) {
+					assert.Containsf(t, tree.SpellData, tok[1:],
+						"tree %d spellData must close over the token %s of spell %d", tree.TreeID, tok, rank.SpellID)
+				}
 			}
 		}
 	}
@@ -246,6 +257,64 @@ func TestIntegrationCatalogMultilineDescriptions(t *testing.T) {
 	assert.Greaterf(t, templated, 1000, "the substitution codes are answered unexpanded")
 }
 
+// The spellData probes survive the fixture round trip (05-spelldata.sql, 2-4 and
+// 04-verify-fixtures.sql, 10): the stored offsets travel unapplied, durationId and
+// radiusId arrive resolved, and the closure lands in the tree that references it -
+// never in the others.
+func TestIntegrationCatalogSpellDataProbes(t *testing.T) {
+	svc := integrationService(t)
+
+	// Priest (class 5, classMask 16): trees in tab order Discipline, Holy, Shadow.
+	// Power Infusion (10060) is the tree-granted spell of the Discipline tree,
+	// stored 19 and -21 for the "20%" tooltip numbers, its duration row says
+	// 15000 ms ($d) and procChance 101 caps "$h" at 100% (05 §2, §3).
+	priest := uint8(5)
+	trees, err := svc.List(t.Context(), &priest)
+	require.NoError(t, err)
+	require.Len(t, trees, 3)
+	pi, ok := trees[0].SpellData["10060"]
+	require.True(t, ok, "Power Infusion is a spell of the Discipline tree")
+	assert.Equal(t, int32(15000), pi.DurationMs)
+	assert.Equal(t, int32(101), pi.ProcChance)
+	require.NotEmpty(t, pi.Effects)
+	assert.Equal(t, int32(19), pi.Effects[0].BasePoints)
+	assert.Equal(t, int32(-21), pi.Effects[1].BasePoints)
+
+	// The Holy tree's Lightwell (724) references $7001, an id no talent ranks -
+	// it closes the Holy tree only.
+	require.Contains(t, trees[1].SpellData, "7001")
+	for _, tree := range []TreeDTO{trees[0], trees[2]} {
+		assert.NotContainsf(t, tree.SpellData, "7001",
+			"tree %d does not reference $7001 and must not answer it", tree.TreeID)
+	}
+
+	// Flamestrike's id 12355 is not a rank spell of the catalog at all - only the
+	// mage Fire tree's $12355s1 token brings it into that tree's map (05, 5).
+	mage := uint8(8)
+	trees, err = svc.List(t.Context(), &mage)
+	require.NoError(t, err)
+	require.Len(t, trees, 3)
+	assert.NotContains(t, trees[0].SpellData, "12355")
+	assert.Contains(t, trees[1].SpellData, "12355", "the closure reaches the referencing tree")
+
+	// Warrior (class 1): Piercing Howl (12323) is a Fury tree spell ($a1 -> 10 yards,
+	// radiusId 13, 05 §4); the DBC radius row has min == max, so no radiusMaxYards.
+	warrior := uint8(1)
+	trees, err = svc.List(t.Context(), &warrior)
+	require.NoError(t, err)
+	howl, ok := trees[1].SpellData["12323"]
+	require.True(t, ok, "Piercing Howl is a spell of the Fury tree")
+	require.NotEmpty(t, howl.Effects)
+	require.NotNil(t, howl.Effects[0].RadiusYards)
+	assert.Equal(t, 10.0, *howl.Effects[0].RadiusYards)
+	assert.Nil(t, howl.Effects[0].RadiusMaxYards)
+
+	// The map is never empty and never smaller than the tree's rank-spell set.
+	for _, tree := range trees {
+		assert.NotEmptyf(t, tree.SpellData, "tree %d carries spellData", tree.TreeID)
+	}
+}
+
 // class 10 (the unused WotLK id) answers the empty list; a class outside 1..11 is
 // the handler test's 400, never a database question.
 func TestIntegrationCatalogUnusedClass(t *testing.T) {
@@ -276,6 +345,7 @@ func TestIntegrationCatalogRoutes(t *testing.T) {
 	assert.Equal(t, Meta{Total: 3, Locale: "enUS"}, body.Meta)
 	require.Len(t, body.Data, 3)
 	assert.Equal(t, "Holy", body.Data[0].Name)
+	assert.NotEmpty(t, body.Data[0].SpellData, "the JSON carries the spellData block")
 
 	// The unfiltered answer keeps 30 trees in meta.total too.
 	w = getRoute(r, "/api/v1/catalog/talent-trees")

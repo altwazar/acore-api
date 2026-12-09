@@ -2,7 +2,10 @@ package talenttrees
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"net/url"
+	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,12 +16,16 @@ import (
 
 // fakeRepository is the unit-test stand-in for the sqlc repository: rows in the
 // query's own order (classMask, tabNumber, row, column) so the folding is exercised
-// without a database.
+// without a database. SpellData answers the fixture rows whose id the service asked
+// for, so the closure the service collected is observable in lastSpellIDs.
 type fakeRepository struct {
 	rows          []NodeRow
+	spellRows     []gendb.ListSpellDataRow
 	err           error
 	lastClassMask int32
+	lastSpellIDs  []int32
 	calls         int
+	spellCalls    int
 }
 
 func (f *fakeRepository) Nodes(_ context.Context, classMask int32) ([]NodeRow, error) {
@@ -28,6 +35,25 @@ func (f *fakeRepository) Nodes(_ context.Context, classMask int32) ([]NodeRow, e
 		return nil, f.err
 	}
 	return f.rows, nil
+}
+
+func (f *fakeRepository) SpellData(_ context.Context, ids []int32) ([]SpellRow, error) {
+	f.spellCalls++
+	f.lastSpellIDs = ids
+	if f.err != nil {
+		return nil, f.err
+	}
+	want := make(map[int32]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []SpellRow
+	for _, row := range f.spellRows {
+		if want[row.ID] {
+			out = append(out, row)
+		}
+	}
+	return out, nil
 }
 
 // paladinRows is the 382 Holy tree (two nodes) and the 381 Retribution opener of
@@ -129,6 +155,89 @@ func TestServiceUnknownClassMask(t *testing.T) {
 	assert.Equal(t, 10, trees[0].Class)
 	assert.Empty(t, trees[0].ClassName)
 	assert.Empty(t, trees[0].Image)
+}
+
+// spellData (05-spelldata.sql): a tree answers its rank spells closed over the
+// $NNNN tokens of its descriptions - one hop, unknown ids drop out of the map, and
+// all trees' ids go into one repository read.
+func TestServiceSpellDataClosure(t *testing.T) {
+	rows := []NodeRow{
+		{TreeID: 201, ClassMask: 128, TabNumber: 0, TreeName: "Arcane", TalentID: 1,
+			Ranks: []Rank{{SpellID: 10060, Description: "Haste by $s1%, mana cost by $s2%, lasts $d; state from $67s1, silence $7001d."}}},
+		{TreeID: 201, ClassMask: 128, TabNumber: 0, TreeName: "Arcane", TalentID: 2,
+			Ranks: []Rank{{SpellID: 11908, Description: "Uses ${$53817m1}, and a dangling reference $99999s1."}}},
+		{TreeID: 202, ClassMask: 128, TabNumber: 1, TreeName: "Fire", TalentID: 3,
+			Ranks: []Rank{{SpellID: 11113, Description: "no id tokens here, only $s1 and $d"}}},
+	}
+	spellRows := []gendb.ListSpellDataRow{
+		{ID: 10060, DurationMs: 15000, Procchance: 101, Effect1basepoints: 19, Effect2basepoints: -21},
+		{ID: 67, Effect1id: 6, Effect1basepoints: 3},
+		{ID: 7001, DurationMs: 5000},
+		{ID: 53817, Effect1miscvalue: 40, Effect1chaintarget: 2},
+		{ID: 11908},
+		{ID: 11113, DurationMs: 8000},
+		// never asked: neither a rank spell nor referenced - it must not leak into a map
+		{ID: 424242, DurationMs: 999999},
+	}
+	repo := &fakeRepository{rows: rows, spellRows: spellRows}
+	svc := NewService(repo)
+
+	trees, err := svc.List(t.Context(), nil)
+	require.NoError(t, err)
+	require.Len(t, trees, 2)
+	assert.Equal(t, 1, repo.spellCalls, "one read for all trees")
+	assert.Equal(t, []int32{67, 7001, 10060, 11113, 11908, 53817, 99999}, repo.lastSpellIDs,
+		"rank spells plus the token closure, sorted; the dangling 99999 is asked but has no row")
+
+	arcane, fire := trees[0], trees[1]
+	assert.Equal(t, []string{"10060", "11908", "53817", "67", "7001"}, keysOf(t, arcane.SpellData),
+		"rank spells and closure ids as decimal keys, unknown ids dropped")
+	assert.Equal(t, []string{"11113"}, keysOf(t, fire.SpellData), "the other tree only answers its own spells")
+
+	pi := arcane.SpellData["10060"]
+	assert.Equal(t, int32(15000), pi.DurationMs, "the join resolved durationId to baseTime")
+	assert.Equal(t, int32(101), pi.ProcChance)
+	require.Len(t, pi.Effects, 3, "the three slots keep their fixed place")
+	assert.Equal(t, int32(19), pi.Effects[0].BasePoints, "the stored minus-one offset travels unapplied")
+	assert.Equal(t, int32(-21), pi.Effects[1].BasePoints)
+	assert.Nil(t, pi.Effects[0].RadiusYards, "no radius row, no radius key")
+	assert.Equal(t, int32(40), arcane.SpellData["53817"].Effects[0].MiscValue)
+	assert.Equal(t, int32(8000), fire.SpellData["11113"].DurationMs)
+}
+
+func keysOf(t *testing.T, m map[string]SpellDataDTO) []string {
+	t.Helper()
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// The JSON shape of one effect row: fixed three slots, radius only with a radius
+// row, radiusMaxYards only when the row spans a range.
+func TestSpellDataJSONShape(t *testing.T) {
+	row := gendb.ListSpellDataRow{
+		ID: 12323, DurationMs: 6000,
+		Effect1id: 6, Effect1basepoints: 4,
+		Radius1Min: sql.NullFloat64{Float64: 10, Valid: true}, Radius1Max: sql.NullFloat64{Float64: 10, Valid: true},
+		Effect2id:  3,
+		Radius2Min: sql.NullFloat64{Float64: 5, Valid: true}, Radius2Max: sql.NullFloat64{Float64: 12, Valid: true},
+	}
+	raw, err := json.Marshal(spellDataOf(row))
+	require.NoError(t, err)
+	encoded := string(raw)
+	assert.Contains(t, encoded, `"durationMs":6000`)
+	assert.Contains(t, encoded, `"radiusYards":10`)
+	assert.Contains(t, encoded, `"radiusMaxYards":12`, "a ranging radius row answers both ends")
+	assert.NotContains(t, encoded, `"radiusMaxYards":10`, "min == max answers one number")
+	assert.Contains(t, encoded, `"effectId":0`, "the empty third slot keeps its place")
+
+	empty := spellDataOf(gendb.ListSpellDataRow{ID: 1})
+	raw, err = json.Marshal(empty)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "radiusYards", "no radius row, no radius key")
 }
 
 func TestServiceError(t *testing.T) {

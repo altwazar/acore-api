@@ -488,16 +488,16 @@ export_table 23-aowow-itemset.sql aowow aowow_itemset \
 
 # ------------------------------------------------------------------ talent tree fixtures
 
-# 24-27: the talent tree reference (stage 10, discovery/endpoint/api/v1/talents/). The
+# 24-29: the talent tree reference (stage 10, discovery/endpoint/api/v1/talents/). The
 # catalog endpoint GET /api/v1/catalog/talent-trees reads dbc_talent (the 892 nodes with
 # row/column, the five rank spells and the prerequisite pair), dbc_talenttab (the 33
-# trees) and the texts and icons of the rank spells in dbc_spell and dbc_spellicon. The
-# tree tables are exported whole - 892 and 33 rows; they are the catalogue itself, a
-# selection of it would answer the catalog endpoint with a half-drawn tree. The name_loc*
-# columns of dbc_talenttab other than name_loc0 are empty in all 33 rows on this server
-# (02-tree-catalog.sql 2), so only name_loc0 travels; textureFile is exported because it
-# is real client data even though the API builds the static image name itself
-# (03-tree-art.sql).
+# trees) and the texts, icons and substitution data of the rank spells in dbc_spell,
+# dbc_spellicon, dbc_spellduration and dbc_spellradius. The tree tables are exported whole
+# - 892 and 33 rows; they are the catalogue itself, a selection of it would answer the
+# catalog endpoint with a half-drawn tree. The name_loc* columns of dbc_talenttab other
+# than name_loc0 are empty in all 33 rows on this server (02-tree-catalog.sql 2), so only
+# name_loc0 travels; textureFile is exported because it is real client data even though
+# the API builds the static image name itself (03-tree-art.sql).
 export_table 24-aowow-talent-tree.sql aowow dbc_talent \
   "id:n; tabId:n; row:n:\`row\`; column:n:\`column\`; rank1:n; rank2:n; rank3:n; rank4:n; rank5:n; reqTalent:n; reqRank:n; talentSpell:n; petCategory1:n; petCategory2:n" \
   "1" \
@@ -517,24 +517,63 @@ export_table 26-aowow-spell-icon.sql aowow dbc_spellicon \
           UNION SELECT iconId FROM aowow.dbc_talenttab)" \
   "id"
 
-# 27 carries the node texts: the 2310 rank spells of the whole talent catalogue, with the
-# three columns the endpoints read (name, tooltip description, icon link). rank_loc0 is
-# left out - the answer builds "Rank N" from the rank number, 2169 of 2310 stored labels
-# add nothing (02-tree-catalog.sql 4). The header relaxes the loader session: dbc_spell
-# has ~175 more NOT NULL columns without defaults (spell mechanics no endpoint reads),
-# and a strict-mode import refuses an INSERT that omits them - measured as
+# The spell set of 27/28/29: every rank spell of the catalogue plus the spells the rank
+# descriptions reference by id ($67s1, $7001d, ${$7001m1*3*$<mult>}) - the spellData map
+# the catalog endpoint answers must close over those tokens (05-spelldata.sql 5). The
+# closure is one hop, its ids extracted from the rank texts with the same regex the Go
+# service uses (the MySQL string literal keeps "\\$" as backslash-dollar for the regex).
+mapfile -t REF_SPELL_IDS < <(mysql_query -N -e "
+WITH RECURSIVE refs AS (
+  SELECT s.description_loc0 AS descr, 1 AS pos,
+         REGEXP_SUBSTR(s.description_loc0, '\\\\\$[0-9]+', 1, 1) AS tok
+    FROM aowow.dbc_spell s
+   WHERE s.id IN (SELECT spell FROM aowow.aowow_talents)
+  UNION ALL
+  SELECT descr, pos + 1, REGEXP_SUBSTR(descr, '\\\\\$[0-9]+', 1, pos + 1) FROM refs WHERE tok IS NOT NULL
+)
+SELECT DISTINCT CAST(SUBSTRING(tok, 2) AS UNSIGNED) AS rid
+  FROM refs WHERE tok IS NOT NULL ORDER BY rid;")
+[ ${#REF_SPELL_IDS[@]} -gt 0 ] || die "боевая база не вернула ни одной \$NNNN-ссылки в описаниях ранков"
+REF_IN=$(ids_of "${REF_SPELL_IDS[@]}")
+SPELLSET="SELECT spell FROM aowow.aowow_talents UNION SELECT id FROM aowow.dbc_spell WHERE id IN ($REF_IN)"
+log "замыкание токенов: ссылок ${#REF_SPELL_IDS[@]}"
+
+# 27 carries the node texts and the substitution data: the 2310 rank spells of the whole
+# talent catalogue plus the closure spells (2695 rows), with the columns the endpoints read
+# (name, tooltip description, icon link) and the columns the spellData map answers (the
+# three effect slots, procChance/procCharges, durationId). rank_loc0 is left out - the
+# answer builds "Rank N" from the rank number, 2169 of 2310 stored labels add nothing
+# (02-tree-catalog.sql 4); the other ~140 dbc_spell columns are spell mechanics no
+# endpoint reads. The header relaxes the loader session: those omitted NOT NULL columns
+# have no defaults and a strict-mode import refuses an INSERT without them - measured as
 # ERROR 1364 against the test database's sql_mode on a clean mysql 8.4. The descriptions
 # are multi-line in 21 rows: the fixture INSERT carries real newlines inside the literal,
 # which the mysql client reads as one statement (02-tree-catalog.sql 4).
 export_table 27-aowow-spell-talent.sql aowow dbc_spell \
-  "id:n; name_loc0:q; description_loc0:q; iconId:n" \
-  "id IN (SELECT spell FROM aowow.aowow_talents)" \
+  "id:n; name_loc0:q; description_loc0:q; iconId:n; procChance:n; procCharges:n; durationId:n; effect1Id:n; effect1AuraId:n; effect1BasePoints:n; effect1DieSides:n; effect1Periode:n; effect1MiscValue:n; effect1MiscValueB:n; effect1TriggerSpell:n; effect1ChainTarget:n; effect1RadiusId:n; effect2Id:n; effect2AuraId:n; effect2BasePoints:n; effect2DieSides:n; effect2Periode:n; effect2MiscValue:n; effect2MiscValueB:n; effect2TriggerSpell:n; effect2ChainTarget:n; effect2RadiusId:n; effect3Id:n; effect3AuraId:n; effect3BasePoints:n; effect3DieSides:n; effect3Periode:n; effect3MiscValue:n; effect3MiscValueB:n; effect3TriggerSpell:n; effect3ChainTarget:n; effect3RadiusId:n" \
+  "id IN ($SPELLSET)" \
   "id" \
   "" \
-  "-- The column list below is a subset: dbc_spell stores about 175 further NOT NULL columns
+  "-- The column list below is a subset: dbc_spell stores about 140 further NOT NULL columns
 -- without defaults, spell mechanics no endpoint reads. The session gives up
 -- STRICT_TRANS_TABLES so the omitted columns load as their implicit zeros instead of
 -- refusing the row.
 SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION';"
+
+# 28/29: the two join mirrors of the spellData read (05 §3, §4). Only the ids the exported
+# spells name travel - neither table has an id 0 row (instant spells and zero radius are
+# stored as radiusId/durationId 0), so the LEFT JOINs of the query find a row for every
+# non-zero id the fixtures carry (04-verify-fixtures.sql 9). radiusMin/radiusMax are yards.
+export_table 28-aowow-spellduration.sql aowow dbc_spellduration \
+  "id:n; baseTime:n" \
+  "id IN (SELECT durationId FROM aowow.dbc_spell WHERE id IN ($SPELLSET) AND durationId <> 0)" \
+  "id"
+
+export_table 29-aowow-spellradius.sql aowow dbc_spellradius \
+  "id:n; radiusMin:n; radiusMax:n" \
+  "id IN (SELECT effect1RadiusId FROM aowow.dbc_spell WHERE id IN ($SPELLSET) AND effect1RadiusId <> 0
+          UNION SELECT effect2RadiusId FROM aowow.dbc_spell WHERE id IN ($SPELLSET) AND effect2RadiusId <> 0
+          UNION SELECT effect3RadiusId FROM aowow.dbc_spell WHERE id IN ($SPELLSET) AND effect3RadiusId <> 0)" \
+  "id"
 
 log "готово: $SEED_DIR"

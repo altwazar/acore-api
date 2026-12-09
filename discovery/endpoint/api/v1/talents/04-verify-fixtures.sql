@@ -152,3 +152,45 @@ SELECT COUNT(DISTINCT id) AS multiline_spell_names FROM aowow.dbc_spell
 -- fixtures: 21, the same 21 spells as on the research base. The integration tests check
 -- the fact ("a description answers with two lines") on one known spell rather than
 -- freezing the count - the texts are reference data and may change on a refresh.
+
+-- 9. The spellData fixtures (05-spelldata.sql). The spell fixture must be closed under the
+-- spell-qualified tokens: every id a rank description references ($67s1, $7001d, ...) has
+-- its own dbc_spell row in the fixtures. The query is the research closure of 05 §5 run
+-- against the fixtures - on a complete fixture it can only report 0 missing.
+WITH RECURSIVE refs AS (
+  SELECT s.id AS sid, s.description_loc0 AS descr, 1 AS pos,
+         REGEXP_SUBSTR(s.description_loc0, '\\$[0-9]+', 1, 1) AS tok
+    FROM aowow.dbc_spell s
+   WHERE s.id IN (SELECT spell FROM aowow.aowow_talents)
+  UNION ALL
+  SELECT sid, descr, pos + 1, REGEXP_SUBSTR(descr, '\\$[0-9]+', 1, pos + 1) FROM refs WHERE tok IS NOT NULL
+)
+SELECT COUNT(DISTINCT CAST(SUBSTRING(tok, 2) AS UNSIGNED)) AS ref_ids_missing
+  FROM refs
+ WHERE tok IS NOT NULL
+   AND CAST(SUBSTRING(tok, 2) AS UNSIGNED) NOT IN (SELECT id FROM aowow.dbc_spell);
+-- fixtures: 0. Sizes: 27-aowow-spell-talent.sql 2695 rows (2310 rank spells + 385 closure
+-- spells, 05 §5), 28-aowow-spellduration.sql 29 rows, 29-aowow-spellradius.sql 12 rows -
+-- the durationId/radiusId reads of 05 §3/§4 are LEFT JOINs because neither table has an
+-- id 0 row, and both must find every id the seeded spells name.
+SELECT COUNT(*) AS durations_without_row
+  FROM aowow.dbc_spell s LEFT JOIN aowow.dbc_spellduration d ON d.id = s.durationId
+ WHERE s.id IN (SELECT spell FROM aowow.aowow_talents) AND s.durationId <> 0 AND d.id IS NULL;
+SELECT COUNT(*) AS radii_without_row
+  FROM aowow.dbc_spell s
+  LEFT JOIN aowow.dbc_spellradius r1 ON r1.id = s.effect1RadiusId
+  LEFT JOIN aowow.dbc_spellradius r2 ON r2.id = s.effect2RadiusId
+  LEFT JOIN aowow.dbc_spellradius r3 ON r3.id = s.effect3RadiusId
+ WHERE s.id IN (SELECT spell FROM aowow.aowow_talents)
+   AND ((s.effect1RadiusId <> 0 AND r1.id IS NULL)
+     OR (s.effect2RadiusId <> 0 AND r2.id IS NULL)
+     OR (s.effect3RadiusId <> 0 AND r3.id IS NULL));
+-- fixtures: 0 and 0.
+
+-- 10. A known probe of the substitution columns survives the round trip: Power Infusion
+-- (10060, the tree-granted spell of the priest Discipline tree) stores the value-minus-one
+-- its duration row - the front expands those, the API ships them raw (05 §2, §3).
+SELECT s.id, s.effect1BasePoints, s.effect2BasePoints, d.baseTime AS durationMs
+  FROM aowow.dbc_spell s LEFT JOIN aowow.dbc_spellduration d ON d.id = s.durationId
+ WHERE s.id = 10060;
+-- fixtures: 19 / -21 / 15000 - same as on the research base (05 §2, §3).

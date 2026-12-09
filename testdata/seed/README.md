@@ -43,7 +43,9 @@
 | `24-aowow-talent-tree.sql` | 892 | `aowow.dbc_talent` (вся таблица: узлы деревьев, позиции, prereq, ранк-спеллы) |
 | `25-aowow-talent-tab.sql` | 33 | `aowow.dbc_talenttab` (вся таблица: деревья, `classMask`, `tabNumber`, иконка) |
 | `26-aowow-spell-icon.sql` | 675 | `aowow.dbc_spellicon` (иконки всех талантовых спеллов, только `id` и `iconPath`) |
-| `27-aowow-spell-talent.sql` | 2310 | `aowow.dbc_spell` (все ранк-спеллы талантов: `id`, `name_loc0`, `description_loc0`, `iconId`; колонки — только читаемые endpoint-ом, остальные NOT NULL-колонки таблица отдаёт нулями, файл снимает `STRICT_TRANS_TABLES` на время загрузки) |
+| `27-aowow-spell-talent.sql` | 2695 | `aowow.dbc_spell` (ранк-спеллы талантов — 2310 — плюс замыкание по токенам `$NNNN` их описаний — ещё 385: `id`, `name_loc0`, `description_loc0`, `iconId` и колонки эффекта для `spellData`; колонки — только читаемые endpoint-ом, остальные NOT NULL-колонки таблица отдаёт нулями, файл снимает `STRICT_TRANS_TABLES` на время загрузки) |
+| `28-aowow-spellduration.sql` | 29 | `aowow.dbc_spellduration` (длительности `$d` для спеллов сида: `id`, `baseTime`) |
+| `29-aowow-spellradius.sql` | 12 | `aowow.dbc_spellradius` (радиусы `$aN` для спеллов сида: `id`, `radiusMin`, `radiusMax`) |
 
 Порядок важен из-за отсылочных полей: сначала `account` и `guild`, затем `characters`, справочники
 `aowow`, строки персонажа, арена и бот-типы. Имена таблиц в файлах указаны полностью, вместе со
@@ -108,8 +110,10 @@
   полностью (2358 / 892 / 33 строки), поэтому `/catalog/talent-trees` отвечает все 30 классовых
   деревьев (829 узлов без трёх пет-деревьев охотника), а каждый выученный талант ростера
   находит строку `aowow_talents` с ценой ранка и позицией; у каждого ранк-спелла этих деревьев
-  есть строка `dbc_spell` с описанием и иконка в `dbc_spellicon` (675 иконок, 2310 спеллов) —
-  замыкание проверяет `discovery/endpoint/api/v1/talents/04-verify-fixtures.sql`. Формы, которой
+  есть строка `dbc_spell` с описанием и иконка в `dbc_spellicon` (675 иконок, 2695 спеллов —
+  2310 ранк-спеллов плюс 385 из замыкания по токенам `$NNNN`, `05-spelldata.sql`), а `spellData`
+  резолвит свои `durationId`/`radiusId` по сидам 28/29 — замыкание проверяет
+  `discovery/endpoint/api/v1/talents/04-verify-fixtures.sql`. Формы, которой
   на ростере нет, сид не изображает: `dbc_talent.reqRank = 0` у одноранговых целей и две битые
   ссылки prereq (1409, 1994) приехали как есть с боевой базы; многострочных описаний — 21.
 
@@ -173,8 +177,9 @@
 снаряжения — надетые строки `character_inventory` и замыкание по ним: `item_instance`, колонки
 `item_template`, которые читает endpoint, все локали имён этих предметов и `aowow`-строки иконок,
 зачарований, суффиксов и сетов; для талантов — целиком `aowow_talents`, `dbc_talent` и
-`dbc_talenttab` и замыкание по всем их спеллам: `dbc_spell` (колонки, которые читает endpoint) и
-`dbc_spellicon`. Поэтому в `manifest.tsv` перечислены только персонажи и аккаунты
+`dbc_talenttab` и замыкание по всем их спеллам: `dbc_spell` (колонки, которые читает endpoint,
+плюс колонки эффектов `spellData`), `dbc_spellicon` и одношаговое замыкание по токенам `$NNNN`
+описаний — `dbc_spellduration` и `dbc_spellradius` только по id из этих строк. Поэтому в `manifest.tsv` перечислены только персонажи и аккаунты
 без персонажей. Вывод детерминированный: те же строки дают байт-в-байт те же файлы, и `git diff`
 после `make seed-gen` показывает только реальные изменения.
 

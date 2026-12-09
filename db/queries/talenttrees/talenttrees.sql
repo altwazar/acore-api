@@ -54,3 +54,39 @@ SELECT tt.id            AS tree_id,
  WHERE tt.classMask <> 0
    AND (sqlc.arg(class_mask) = 0 OR tt.classMask = sqlc.arg(class_mask))
  ORDER BY tt.classMask, tt.tabNumber, d.`row`, d.`column`;
+
+-- spellData: the substitution data the rank tooltip templates reference (05-spelldata.sql).
+-- One read by the IN-list of spell ids the service collected: every rank spell of the
+-- answered trees plus every id those descriptions name in a $NNNN token (closure -
+-- 05, 5). The columns are the raw Spell.dbc storage: basePoints/procChance hold the
+-- display value minus one, baseTime is plain milliseconds, and no offset is applied here
+-- - the rules are the contract, spelled out in openapi.yaml.
+--
+-- dbc_spellduration and dbc_spellradius have no id 0 row (instant spells and spells with
+-- no radius store durationId/radiusId 0), so the three joins are LEFT and the service
+-- answers 0/absent when no row matched (05, 3 and 4). The tables are 29 and 12 rows in
+-- the fixtures, the join cost is noise next to the IN-list.
+
+-- name: ListSpellData :many
+SELECT s.id,
+       COALESCE(d.baseTime, 0) AS duration_ms,
+       s.procChance, s.procCharges,
+       s.effect1Id, s.effect1AuraId, s.effect1BasePoints, s.effect1DieSides,
+       s.effect1Periode, s.effect1MiscValue, s.effect1MiscValueB,
+       s.effect1TriggerSpell, s.effect1ChainTarget,
+       r1.radiusMin AS radius1_min, r1.radiusMax AS radius1_max,
+       s.effect2Id, s.effect2AuraId, s.effect2BasePoints, s.effect2DieSides,
+       s.effect2Periode, s.effect2MiscValue, s.effect2MiscValueB,
+       s.effect2TriggerSpell, s.effect2ChainTarget,
+       r2.radiusMin AS radius2_min, r2.radiusMax AS radius2_max,
+       s.effect3Id, s.effect3AuraId, s.effect3BasePoints, s.effect3DieSides,
+       s.effect3Periode, s.effect3MiscValue, s.effect3MiscValueB,
+       s.effect3TriggerSpell, s.effect3ChainTarget,
+       r3.radiusMin AS radius3_min, r3.radiusMax AS radius3_max
+  FROM aowow.dbc_spell AS s
+  LEFT JOIN aowow.dbc_spellduration AS d ON d.id = s.durationId
+  LEFT JOIN aowow.dbc_spellradius AS r1 ON r1.id = s.effect1RadiusId
+  LEFT JOIN aowow.dbc_spellradius AS r2 ON r2.id = s.effect2RadiusId
+  LEFT JOIN aowow.dbc_spellradius AS r3 ON r3.id = s.effect3RadiusId
+ WHERE s.id IN (sqlc.slice('ids'))
+ ORDER BY s.id;

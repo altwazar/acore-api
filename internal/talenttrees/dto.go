@@ -19,6 +19,12 @@
 // NOT substituted, this is what the live client renders - and two nodes reference a
 // prerequisite talent the catalog itself does not contain (1409, 1994): requires names
 // the id without a resolvable node.
+//
+// To let the front expand the deterministic codes itself, every tree answers a
+// spellData map next to its nodes: the raw effect columns of the rank spells and of
+// the spells those descriptions reference by id ($67s1) - 05-spelldata.sql measured
+// the codes, openapi.yaml spells out the expansion rules (the stored basePoints and
+// procChance are the display value minus one, the API ships them unadjusted).
 package talenttrees
 
 // Response is a tree of the catalog: its identity, its dictionaries, and the nodes
@@ -42,6 +48,44 @@ type TreeDTO struct {
 	Icon    string    `json:"icon"`
 	Image   string    `json:"image"`
 	Talents []NodeDTO `json:"talents"`
+	// SpellData holds the substitution data behind the rank descriptions, keyed by
+	// spell id in decimal: every rank spell of this tree PLUS every spell id the
+	// tree's descriptions name in a $NNNN token (one hop of closure - the map must
+	// close over the tokens it answers). Raw DBC values, offsets unapplied.
+	SpellData map[string]SpellDataDTO `json:"spellData"`
+}
+
+// SpellDataDTO is the mechanical data of one spell: the fields the tooltip codes read
+// (05-spelldata.sql, 2-4). durationMs is dbc_spellduration.baseTime verbatim - plain
+// milliseconds, but also the client sentinels: 2147483647 means "until cancelled",
+// negative values are debuffs' timers. procChance is $h's value, procCharges $n's.
+type SpellDataDTO struct {
+	DurationMs  int32       `json:"durationMs"`
+	ProcChance  int32       `json:"procChance"`
+	ProcCharges int32       `json:"procCharges"`
+	Effects     []EffectDTO `json:"effects"`
+}
+
+// EffectDTO is one effect slot of a spell in fixed order: effects[0] is effect1 and
+// feeds $s1, effects[1] is effect2 and feeds $s2, effects[2] is effect3 and feeds
+// $s3; effectId 0 marks an empty slot. basePoints is the STORED value - the number
+// the tooltip shows is basePoints + 1 (the classic Spell.dbc offset, 05-spelldata.sql
+// 2); dieSides > 1 renders a range, basePoints+1 .. basePoints+dieSides. Radius is
+// resolved from the radius id to yards (05-spelldata.sql, 4); an effect with no
+// radius carries no radius key, and radiusMaxYards appears only when the DBC radius
+// row spans a range.
+type EffectDTO struct {
+	EffectID       int32    `json:"effectId"`
+	AuraID         int32    `json:"auraId"`
+	BasePoints     int32    `json:"basePoints"`
+	DieSides       int32    `json:"dieSides"`
+	PeriodeMs      int32    `json:"periodeMs"`
+	MiscValue      int32    `json:"miscValue"`
+	MiscValueB     int32    `json:"miscValueB"`
+	TriggerSpellID int32    `json:"triggerSpellId"`
+	RadiusYards    *float64 `json:"radiusYards,omitempty"`
+	RadiusMaxYards *float64 `json:"radiusMaxYards,omitempty"`
+	ChainTarget    int32    `json:"chainTarget"`
 }
 
 // NodeDTO is one talent of the tree, at its grid position. id is aowow_talents.id -

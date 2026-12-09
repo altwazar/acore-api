@@ -7275,9 +7275,20 @@ type AowowDbcSpell struct {
 	Spelldifficulty               int32
 }
 
+type AowowDbcSpellduration struct {
+	ID       int32
+	Basetime int32
+}
+
 type AowowDbcSpellicon struct {
 	ID       int32
 	Iconpath sql.NullString
+}
+
+type AowowDbcSpellradiu struct {
+	ID        int32
+	Radiusmin float64
+	Radiusmax float64
 }
 
 type AowowDbcTalent struct {

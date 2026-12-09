@@ -39,14 +39,25 @@ type NodeRow struct {
 // Repository is the data layer of the feature: one flat query, one row per node,
 // the same shape the equipment answer folds into items. classMask 0 means "no
 // filter" - the query repeats the parameter in the two places of its WHERE clause
-// (db/queries/talenttrees/talenttrees.sql).
+// (db/queries/talenttrees/talenttrees.sql). SpellData reads the substitution data
+// of the spell ids the service collected (rank spells plus their $NNNN closure).
 type Repository interface {
 	Nodes(ctx context.Context, classMask int32) ([]NodeRow, error)
+	SpellData(ctx context.Context, ids []int32) ([]SpellRow, error)
 }
+
+// SpellRow is the generated row of ListSpellData used as-is: plain int32 columns
+// plus the NULL-wrapped radii of the three LEFT JOINs to dbc_spellradius (the
+// table has no id 0 row - 05-spelldata.sql, 4).
+type SpellRow = gendb.ListSpellDataRow
 
 type sqlcRepository struct{ q *gendb.Queries }
 
 func NewSQLCRepository(q *gendb.Queries) Repository { return &sqlcRepository{q: q} }
+
+func (r *sqlcRepository) SpellData(ctx context.Context, ids []int32) ([]SpellRow, error) {
+	return r.q.ListSpellData(ctx, ids)
+}
 
 func (r *sqlcRepository) Nodes(ctx context.Context, classMask int32) ([]NodeRow, error) {
 	rows, err := r.q.ListTalentTreeNodes(ctx, gendb.ListTalentTreeNodesParams{ClassMask: classMask})
