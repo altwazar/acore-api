@@ -4,6 +4,7 @@ import (
 	"context"
 
 	gendb "acore-api/db/gen/talenttrees"
+	"acore-api/internal/catalog"
 )
 
 // Rank is one filled rank of a node: the spell of that rank and its tooltip text
@@ -39,10 +40,13 @@ type NodeRow struct {
 // Repository is the data layer of the feature: one flat query, one row per node,
 // the same shape the equipment answer folds into items. classMask 0 means "no
 // filter" - the query repeats the parameter in the two places of its WHERE clause
-// (db/queries/talenttrees/talenttrees.sql). SpellData reads the substitution data
-// of the spell ids the service collected (rank spells plus their $NNNN closure).
+// (db/queries/talenttrees/talenttrees.sql). locale selects the aowow loc column of
+// the tree/node names and rank descriptions (catalog.AowowLocIndex, computed here
+// where the SQL shape is known; the query falls an empty cell back to loc0).
+// SpellData reads the substitution data of the spell ids the service collected
+// (rank spells plus their $NNNN closure).
 type Repository interface {
-	Nodes(ctx context.Context, classMask int32) ([]NodeRow, error)
+	Nodes(ctx context.Context, classMask int32, locale string) ([]NodeRow, error)
 	SpellData(ctx context.Context, ids []int32) ([]SpellRow, error)
 }
 
@@ -59,8 +63,11 @@ func (r *sqlcRepository) SpellData(ctx context.Context, ids []int32) ([]SpellRow
 	return r.q.ListSpellData(ctx, ids)
 }
 
-func (r *sqlcRepository) Nodes(ctx context.Context, classMask int32) ([]NodeRow, error) {
-	rows, err := r.q.ListTalentTreeNodes(ctx, gendb.ListTalentTreeNodesParams{ClassMask: classMask})
+func (r *sqlcRepository) Nodes(ctx context.Context, classMask int32, locale string) ([]NodeRow, error) {
+	rows, err := r.q.ListTalentTreeNodes(ctx, gendb.ListTalentTreeNodesParams{
+		LocIndex:  catalog.AowowLocIndex(locale),
+		ClassMask: classMask,
+	})
 	if err != nil {
 		return nil, err
 	}

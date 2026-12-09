@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	gendb "acore-api/db/gen/equipment"
+	"acore-api/internal/catalog"
 )
 
 // Owner is the character an equipment answer belongs to.
@@ -65,6 +66,9 @@ type ItemRow struct {
 // and the single joined equipment query. The lookups answer ok=false for a character
 // that does not exist (sql.ErrNoRows is a miss, not an error), mirroring the card
 // routes; the equipment query answers an empty slice for a character wearing nothing.
+// locale is the SQL's own parameter: it selects the item_template_locale row for the
+// item name, and its aowow column position (catalog.AowowLocIndex, computed here where
+// the SQL shape is known) selects the loc column of the reference names.
 type Repository interface {
 	CharacterByID(ctx context.Context, id int32) (Owner, bool, error)
 	CharacterByName(ctx context.Context, name string) (Owner, bool, error)
@@ -99,8 +103,9 @@ func (r *sqlcRepository) CharacterByName(ctx context.Context, name string) (Owne
 
 func (r *sqlcRepository) Items(ctx context.Context, characterID int32, locale string) ([]ItemRow, error) {
 	rows, err := r.q.ListEquipmentByGuid(ctx, gendb.ListEquipmentByGuidParams{
-		Locale: locale,
-		Guid:   uint32(characterID),
+		LocIndex: catalog.AowowLocIndex(locale),
+		Locale:   locale,
+		Guid:     uint32(characterID),
 	})
 	if err != nil {
 		return nil, err

@@ -69,7 +69,7 @@ func integrationService(t *testing.T) *Service {
 func TestIntegrationCatalogComplete(t *testing.T) {
 	svc := integrationService(t)
 
-	trees, err := svc.List(t.Context(), nil)
+	trees, err := svc.List(t.Context(), nil, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 30, "ten classes x three trees, the pet trees excluded")
 
@@ -123,7 +123,7 @@ func TestIntegrationCatalogComplete(t *testing.T) {
 func TestIntegrationCatalogMatchesDictionary(t *testing.T) {
 	svc := integrationService(t)
 
-	trees, err := svc.List(t.Context(), nil)
+	trees, err := svc.List(t.Context(), nil, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 30)
 	for _, tree := range trees {
@@ -138,6 +138,26 @@ func TestIntegrationCatalogMatchesDictionary(t *testing.T) {
 	}
 }
 
+// TestIntegrationCatalogLocaleFallback is the aowow-side half of the locale rule:
+// the query selects name/description_loc columns by locale, and every loc column
+// of dbc_spell/dbc_talenttab is empty on this server, so every locale answers the
+// loc0 text - ruRU through the COALESCE/NULLIF fallback, koKR through the service
+// mapping it to loc0 (discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql).
+func TestIntegrationCatalogLocaleFallback(t *testing.T) {
+	svc := integrationService(t)
+	class := uint8(2)
+
+	en, err := svc.List(t.Context(), &class, "enUS")
+	require.NoError(t, err)
+	ru, err := svc.List(t.Context(), &class, "ruRU")
+	require.NoError(t, err)
+	ko, err := svc.List(t.Context(), &class, "koKR")
+	require.NoError(t, err)
+
+	require.Equal(t, en, ru, "empty ruRU loc cells fall back to loc0")
+	require.Equal(t, en, ko, "koKR has no aowow column and reads loc0")
+}
+
 // The paladin fixture of the discovery file (04-verify-fixtures.sql, 7): trees 382
 // Holy / 383 Protection / 381 Retribution in tab order, 26 nodes each, the Holy
 // tree's icon is the tab icon of the database, not a guess.
@@ -145,7 +165,7 @@ func TestIntegrationCatalogPaladin(t *testing.T) {
 	svc := integrationService(t)
 	class := uint8(2)
 
-	trees, err := svc.List(t.Context(), &class)
+	trees, err := svc.List(t.Context(), &class, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 3)
 	assert.Equal(t, []int32{382, 383, 381}, []int32{trees[0].TreeID, trees[1].TreeID, trees[2].TreeID},
@@ -193,7 +213,7 @@ func TestIntegrationCatalogDanglingPrereqs(t *testing.T) {
 	svc := integrationService(t)
 
 	paladin := uint8(2)
-	trees, err := svc.List(t.Context(), &paladin)
+	trees, err := svc.List(t.Context(), &paladin, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 3)
 	node := findNode(t, trees, 1756)
@@ -207,7 +227,7 @@ func TestIntegrationCatalogDanglingPrereqs(t *testing.T) {
 	}
 
 	deathknight := uint8(6)
-	trees, err = svc.List(t.Context(), &deathknight)
+	trees, err = svc.List(t.Context(), &deathknight, "enUS")
 	require.NoError(t, err)
 	node = findNode(t, trees, 1993)
 	require.Len(t, node.Requires, 1)
@@ -237,7 +257,7 @@ func findNode(t *testing.T, trees []TreeDTO, id int32) NodeDTO {
 func TestIntegrationCatalogMultilineDescriptions(t *testing.T) {
 	svc := integrationService(t)
 
-	trees, err := svc.List(t.Context(), nil)
+	trees, err := svc.List(t.Context(), nil, "enUS")
 	require.NoError(t, err)
 
 	multiline, templated := 0, 0
@@ -269,7 +289,7 @@ func TestIntegrationCatalogSpellDataProbes(t *testing.T) {
 	// stored 19 and -21 for the "20%" tooltip numbers, its duration row says
 	// 15000 ms ($d) and procChance 101 caps "$h" at 100% (05 §2, §3).
 	priest := uint8(5)
-	trees, err := svc.List(t.Context(), &priest)
+	trees, err := svc.List(t.Context(), &priest, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 3)
 	pi, ok := trees[0].SpellData["10060"]
@@ -291,7 +311,7 @@ func TestIntegrationCatalogSpellDataProbes(t *testing.T) {
 	// Flamestrike's id 12355 is not a rank spell of the catalog at all - only the
 	// mage Fire tree's $12355s1 token brings it into that tree's map (05, 5).
 	mage := uint8(8)
-	trees, err = svc.List(t.Context(), &mage)
+	trees, err = svc.List(t.Context(), &mage, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 3)
 	assert.NotContains(t, trees[0].SpellData, "12355")
@@ -300,7 +320,7 @@ func TestIntegrationCatalogSpellDataProbes(t *testing.T) {
 	// Warrior (class 1): Piercing Howl (12323) is a Fury tree spell ($a1 -> 10 yards,
 	// radiusId 13, 05 §4); the DBC radius row has min == max, so no radiusMaxYards.
 	warrior := uint8(1)
-	trees, err = svc.List(t.Context(), &warrior)
+	trees, err = svc.List(t.Context(), &warrior, "enUS")
 	require.NoError(t, err)
 	howl, ok := trees[1].SpellData["12323"]
 	require.True(t, ok, "Piercing Howl is a spell of the Fury tree")
@@ -321,7 +341,7 @@ func TestIntegrationCatalogUnusedClass(t *testing.T) {
 	svc := integrationService(t)
 	class := uint8(10)
 
-	trees, err := svc.List(t.Context(), &class)
+	trees, err := svc.List(t.Context(), &class, "enUS")
 	require.NoError(t, err)
 	assert.NotNil(t, trees)
 	assert.Empty(t, trees)

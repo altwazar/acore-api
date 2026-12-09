@@ -11,15 +11,15 @@
 SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;
 
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (143, 'Devilsaur Armor', 143);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (189, 'Battlegear of Valor', 189);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (281, 'Champion''s Battlegear', 281);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (464, 'Overlord''s Resolution', 464);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (465, 'Prayer of the Primal', 465);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (466, 'Major Mojo Infusion', 466);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (566, 'Burning Rage', 566);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (661, 'Doomplate Battlegear', 661);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (759, 'Raine''s Revenge', 759);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (763, 'Frostwoven Power', 763);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (764, 'Duskweaver', 764);
-INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `refSetId`) VALUES (819, 'Frostsavage Battlegear', 819);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (143, 'Devilsaur Armor', NULL, NULL, NULL, NULL, NULL, 143);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (189, 'Battlegear of Valor', NULL, NULL, NULL, NULL, NULL, 189);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (281, 'Champion''s Battlegear', NULL, NULL, NULL, NULL, NULL, 281);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (464, 'Overlord''s Resolution', NULL, NULL, NULL, NULL, NULL, 464);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (465, 'Prayer of the Primal', NULL, NULL, NULL, NULL, NULL, 465);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (466, 'Major Mojo Infusion', NULL, NULL, NULL, NULL, NULL, 466);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (566, 'Burning Rage', NULL, NULL, NULL, NULL, NULL, 566);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (661, 'Doomplate Battlegear', NULL, NULL, NULL, NULL, NULL, 661);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (759, 'Raine''s Revenge', NULL, NULL, NULL, NULL, NULL, 759);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (763, 'Frostwoven Power', NULL, NULL, NULL, NULL, NULL, 763);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (764, 'Duskweaver', NULL, NULL, NULL, NULL, NULL, 764);
+INSERT INTO `aowow`.`aowow_itemset` (`id`, `name_loc0`, `name_loc2`, `name_loc3`, `name_loc4`, `name_loc6`, `name_loc8`, `refSetId`) VALUES (819, 'Frostsavage Battlegear', NULL, NULL, NULL, NULL, NULL, 819);

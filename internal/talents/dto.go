@@ -15,11 +15,12 @@
 // talent group columns of characters, exactly as the card reads them
 // (discovery/endpoint/api/v1/characters/11-active-spec.sql).
 //
-// All talent texts are enUS-only on this server (name_loc8 is empty in dbc_spell and
-// dbc_talenttab), so ?locale= is validated and echoed but selects nothing here - the
-// card's talent block behaves the same way. Tree names and the tree art names are the
-// dictionaries of internal/catalog; the answer carries no tree name, the front reads
-// the catalog endpoint.
+// The answer carries no texts, so there is nothing to localize here (the aowow loc
+// columns are measured in discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql
+// and localized by the catalog endpoint when they get translations); ?locale= is
+// validated and echoed - the card's talent block behaves the same way. Tree names and
+// the tree art names are the dictionaries of internal/catalog; the answer carries no
+// tree name, the front reads the catalog endpoint.
 package talents
 
 // Response is the data block of both routes: the character the talents were read for

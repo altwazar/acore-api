@@ -22,26 +22,48 @@
 -- a one-rank talent and the service normalizes it to 1 (02, 3). The two dangling
 -- targets are answered as-is - the front must tolerate a requires entry naming a node
 -- the catalog does not contain.
+--
+-- Texts are selected by locale from the aowow loc columns: ELT picks
+-- name/description_loc{0,2,3,4,6,8} by the position the service computed with
+-- catalog.AowowLocIndex, and COALESCE/NULLIF fall an empty or missing cell back to
+-- loc0 - the AGENTS rule "text and its localization from one source, fallback to
+-- enUS", now applied to aowow the way item_template_locale does it for acore_world.
+-- The loc columns of dbc_spell/dbc_talenttab are empty in every row of this server
+-- (discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql), so today the
+-- answer is the loc0 text for every locale; the selection is laid for the day the
+-- translations arrive.
 
 -- name: ListTalentTreeNodes :many
 SELECT tt.id            AS tree_id,
        tt.classMask     AS class_mask,
        tt.tabNumber     AS tab_number,
-       tt.name_loc0     AS tree_name,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), tt.name_loc0, tt.name_loc2, tt.name_loc3,
+                            tt.name_loc4, tt.name_loc6, tt.name_loc8), ''), tt.name_loc0) AS tree_name,
        LOWER(SUBSTRING_INDEX(si0.iconPath, CHAR(92), -1)) AS tree_icon,
        d.id             AS talent_id,
        d.`row`          AS talent_row,
        d.`column`       AS talent_col,
        d.reqTalent      AS req_talent,
        d.reqRank        AS req_rank,
-       s1.name_loc0     AS talent_name,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s1.name_loc0, s1.name_loc2, s1.name_loc3,
+                            s1.name_loc4, s1.name_loc6, s1.name_loc8), ''), s1.name_loc0) AS talent_name,
        LOWER(COALESCE(SUBSTRING_INDEX(si1.iconPath, CHAR(92), -1), '')) AS talent_icon,
        d.rank1, d.rank2, d.rank3, d.rank4, d.rank5,
-       s1.description_loc0 AS description1,
-       s2.description_loc0 AS description2,
-       s3.description_loc0 AS description3,
-       s4.description_loc0 AS description4,
-       s5.description_loc0 AS description5
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s1.description_loc0, s1.description_loc2,
+                            s1.description_loc3, s1.description_loc4, s1.description_loc6,
+                            s1.description_loc8), ''), s1.description_loc0) AS description1,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s2.description_loc0, s2.description_loc2,
+                            s2.description_loc3, s2.description_loc4, s2.description_loc6,
+                            s2.description_loc8), ''), s2.description_loc0) AS description2,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s3.description_loc0, s3.description_loc2,
+                            s3.description_loc3, s3.description_loc4, s3.description_loc6,
+                            s3.description_loc8), ''), s3.description_loc0) AS description3,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s4.description_loc0, s4.description_loc2,
+                            s4.description_loc3, s4.description_loc4, s4.description_loc6,
+                            s4.description_loc8), ''), s4.description_loc0) AS description4,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s5.description_loc0, s5.description_loc2,
+                            s5.description_loc3, s5.description_loc4, s5.description_loc6,
+                            s5.description_loc8), ''), s5.description_loc0) AS description5
   FROM aowow.dbc_talent AS d
   INNER JOIN aowow.dbc_talenttab AS tt ON tt.id = d.tabId
   INNER JOIN aowow.dbc_spell AS s1 ON s1.id = d.rank1

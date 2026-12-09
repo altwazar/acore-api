@@ -14,7 +14,11 @@
 --   * the item text is localized by the server's own data only - item_template_locale has
 --     no enUS rows (the enUS text is the base column), so the LEFT JOIN + COALESCE answers
 --     t.name for enUS and the localized Name otherwise, with NULLIF keeping an empty
---     localized cell out of the way (02-icon.sql 8).
+--     localized cell out of the way (02-icon.sql 8). The aowow reference names (enchant,
+--     suffix, set, socket bonus) follow the same rule against their own source: ELT
+--     selects name_loc{0,2,3,4,6,8} by catalog.AowowLocIndex and falls an empty cell back
+--     to loc0 - those columns are empty on this server, so the loc0 text answers today
+--     (discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql).
 --
 -- The reference joins are LEFT on purpose. The icon (dbc_itemdisplayinfo via displayid),
 -- the enchantment name, the random suffix name and the set name live in the aowow
@@ -89,13 +93,17 @@ SELECT ci.slot,
        t.socketColor_2                                AS socket_color2,
        t.socketColor_3                                AS socket_color3,
        t.socketBonus                                  AS socket_bonus,
-       sb.name_loc0                                   AS socket_bonus_name,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), sb.name_loc0, sb.name_loc2, sb.name_loc3,
+                            sb.name_loc4, sb.name_loc6, sb.name_loc8), ''), sb.name_loc0) AS socket_bonus_name,
        CAST(SUBSTRING_INDEX(ii.enchantments, ' ', 1) AS SIGNED) AS enchant_id,
-       e.name_loc0                                    AS enchant_name,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), e.name_loc0, e.name_loc2, e.name_loc3,
+                            e.name_loc4, e.name_loc6, e.name_loc8), ''), e.name_loc0) AS enchant_name,
        ii.randomPropertyId                            AS random_property_id,
-       r.name_loc0                                    AS prop_name,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), r.name_loc0, r.name_loc2, r.name_loc3,
+                            r.name_loc4, r.name_loc6, r.name_loc8), ''), r.name_loc0) AS prop_name,
        t.itemset                                      AS itemset,
-       s.name_loc0                                    AS set_name,
+       COALESCE(NULLIF(ELT(sqlc.arg(loc_index), s.name_loc0, s.name_loc2, s.name_loc3,
+                            s.name_loc4, s.name_loc6, s.name_loc8), ''), s.name_loc0) AS set_name,
        t.`class`                                      AS item_class,
        t.subclass                                     AS item_subclass
   FROM acore_characters.character_inventory AS ci

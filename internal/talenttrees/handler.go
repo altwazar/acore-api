@@ -17,8 +17,9 @@ const Path = "/api/v1/catalog/talent-trees"
 
 // Handler adapts the HTTP layer to the service. defaultLocale comes from the
 // config (API_DEFAULT_LOCALE) and only matters for requests without ?locale=.
-// Talent and tree texts are enUS-only in the reference, so the parameter is
-// validated and echoed, exactly like in the guild directory.
+// The locale selects the aowow loc column of the texts and is echoed in meta;
+// the reference carries no translations on this server, so every locale answers
+// the enUS text today (discovery/endpoint/api/v1/locales/).
 type Handler struct {
 	service       *Service
 	defaultLocale string
@@ -52,7 +53,7 @@ func (h *Handler) list(c *gin.Context) {
 		return
 	}
 
-	trees, err := h.service.List(c.Request.Context(), class)
+	trees, err := h.service.List(c.Request.Context(), class, locale)
 	if err != nil {
 		// The database error goes to the log only, the client learns the
 		// catalog is temporarily unavailable.

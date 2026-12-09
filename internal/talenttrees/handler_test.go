@@ -39,6 +39,7 @@ func TestHandlerTalentTreesJSONContract(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "application/json; charset=utf-8", w.Header().Get("Content-Type"))
 	assert.Equal(t, int32(2), repo.lastClassMask, "the filter reaches the query as the class bit")
+	assert.Equal(t, "ruRU", repo.lastLocale, "the locale reaches the query, where it selects the loc column")
 
 	var body struct {
 		Data []map[string]json.RawMessage `json:"data"`

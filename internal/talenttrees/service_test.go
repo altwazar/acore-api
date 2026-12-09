@@ -23,14 +23,16 @@ type fakeRepository struct {
 	spellRows     []gendb.ListSpellDataRow
 	err           error
 	lastClassMask int32
+	lastLocale    string
 	lastSpellIDs  []int32
 	calls         int
 	spellCalls    int
 }
 
-func (f *fakeRepository) Nodes(_ context.Context, classMask int32) ([]NodeRow, error) {
+func (f *fakeRepository) Nodes(_ context.Context, classMask int32, locale string) ([]NodeRow, error) {
 	f.calls++
 	f.lastClassMask = classMask
+	f.lastLocale = locale
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -87,7 +89,7 @@ func TestServiceFoldsTrees(t *testing.T) {
 	repo := &fakeRepository{rows: paladinRows()}
 	svc := NewService(repo)
 
-	trees, err := svc.List(t.Context(), nil)
+	trees, err := svc.List(t.Context(), nil, "enUS")
 	require.NoError(t, err)
 	assert.Zero(t, repo.lastClassMask, "no filter asks with mask 0")
 
@@ -132,12 +134,12 @@ func TestServiceClassFilter(t *testing.T) {
 	svc := NewService(repo)
 
 	class := uint8(2)
-	_, err := svc.List(t.Context(), &class)
+	_, err := svc.List(t.Context(), &class, "enUS")
 	require.NoError(t, err)
 	assert.Equal(t, int32(2), repo.lastClassMask, "class 2 asks with the class bit")
 
 	druid := uint8(11)
-	_, err = svc.List(t.Context(), &druid)
+	_, err = svc.List(t.Context(), &druid, "enUS")
 	require.NoError(t, err)
 	assert.Equal(t, int32(1024), repo.lastClassMask)
 }
@@ -149,7 +151,7 @@ func TestServiceUnknownClassMask(t *testing.T) {
 	rows := []NodeRow{{TreeID: 1, ClassMask: 1 << 9, TabNumber: 0, TreeName: "Ghostly", TalentID: 1, Ranks: []Rank{{SpellID: 1}}}}
 	svc := NewService(&fakeRepository{rows: rows})
 
-	trees, err := svc.List(t.Context(), nil)
+	trees, err := svc.List(t.Context(), nil, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 1)
 	assert.Equal(t, 10, trees[0].Class)
@@ -182,7 +184,7 @@ func TestServiceSpellDataClosure(t *testing.T) {
 	repo := &fakeRepository{rows: rows, spellRows: spellRows}
 	svc := NewService(repo)
 
-	trees, err := svc.List(t.Context(), nil)
+	trees, err := svc.List(t.Context(), nil, "enUS")
 	require.NoError(t, err)
 	require.Len(t, trees, 2)
 	assert.Equal(t, 1, repo.spellCalls, "one read for all trees")
@@ -242,7 +244,7 @@ func TestSpellDataJSONShape(t *testing.T) {
 
 func TestServiceError(t *testing.T) {
 	svc := NewService(&fakeRepository{err: assertAnError{}})
-	_, err := svc.List(t.Context(), nil)
+	_, err := svc.List(t.Context(), nil, "enUS")
 	assert.Error(t, err)
 }
 

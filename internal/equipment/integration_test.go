@@ -162,7 +162,10 @@ func TestIntegrationEquipmentKeles(t *testing.T) {
 }
 
 // The locale selects item_template_locale.Name; the enUS base column and the ruRU row
-// differ, the dictionaries and reference names do not care about the locale.
+// differ, the dictionaries do not care about the locale. The aowow reference names
+// (enchant, suffix, set, socket bonus) go through the same loc-column selection over
+// their own source - empty loc columns on this server, so loc0 answers for every
+// locale (discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql).
 func TestIntegrationEquipmentLocalizedNames(t *testing.T) {
 	svc := integrationService(t)
 
@@ -179,7 +182,22 @@ func TestIntegrationEquipmentLocalizedNames(t *testing.T) {
 	assert.Equal(t, en.Items[0].SlotName, ru.Items[0].SlotName, "only names change with the locale")
 	for i := range en.Items {
 		assert.Equal(t, en.Items[i].ItemGuid, ru.Items[i].ItemGuid, "same rows in both locales")
+		assert.Equalf(t, en.Items[i].RandomProperty, ru.Items[i].RandomProperty,
+			"the aowow suffix name answers loc0 for ruRU too (item slot %d)", en.Items[i].Slot)
+		assert.Equalf(t, en.Items[i].Enchant, ru.Items[i].Enchant,
+			"the aowow enchant name answers loc0 for ruRU too (item slot %d)", en.Items[i].Slot)
+		assert.Equalf(t, en.Items[i].SocketBonus, ru.Items[i].SocketBonus,
+			"the aowow socket-bonus name answers loc0 for ruRU too (item slot %d)", en.Items[i].Slot)
 	}
+	// Keles wears two suffixed items ("of the Bear"): the probe must see real
+	// aowow names, an all-nil comparison would test nothing.
+	suffixed := 0
+	for _, item := range en.Items {
+		if item.RandomProperty != nil {
+			suffixed++
+		}
+	}
+	assert.Equal(t, 2, suffixed, "the fixture keeps the suffix probe alive")
 }
 
 func TestIntegrationEquipmentByName(t *testing.T) {

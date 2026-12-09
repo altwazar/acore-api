@@ -88,7 +88,8 @@ type ItemDTO struct {
 	// item_instance.enchantments), RandomProperty the random suffix of the
 	// instance, Set the item set of the template. The three are independent: one
 	// item can carry an enchantment and a suffix at once (discovery 01-sources.sql
-	// section 6); names are enUS-only on this server.
+	// section 6); their aowow loc columns are empty on this server, so the loc0
+	// text answers for every locale.
 	Enchant        *RefDTO `json:"enchant,omitempty"`
 	RandomProperty *RefDTO `json:"randomProperty,omitempty"`
 	Set            *RefDTO `json:"set,omitempty"`

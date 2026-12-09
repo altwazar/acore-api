@@ -472,17 +472,17 @@ export_table 20-dbc-itemdisplayinfo.sql aowow dbc_itemdisplayinfo \
   "id"
 
 export_table 21-aowow-itemenchantment.sql aowow aowow_itemenchantment \
-  "id:n; name_loc0:Q; charges:n; procChance:n; ppmRate:n; type1:n; type2:n; type3:n; amount1:n; amount2:n; amount3:n; object1:n; object2:n; object3:n; conditionId:n; skillLine:n; skillLevel:n; requiredLevel:n" \
+  "id:n; name_loc0:Q; name_loc2:Q; name_loc3:Q; name_loc4:Q; name_loc6:Q; name_loc8:Q; charges:n; procChance:n; ppmRate:n; type1:n; type2:n; type3:n; amount1:n; amount2:n; amount3:n; object1:n; object2:n; object3:n; conditionId:n; skillLine:n; skillLevel:n; requiredLevel:n" \
   "id IN ($ENCHANT_OR_SOCKET_IDS)" \
   "id"
 
 export_table 22-aowow-itemrandomenchant.sql aowow aowow_itemrandomenchant \
-  "id:n; name_loc0:Q; nameINT:q; enchantId1:n; enchantId2:n; enchantId3:n; enchantId4:n; enchantId5:n; allocationPct1:n; allocationPct2:n; allocationPct3:n; allocationPct4:n; allocationPct5:n" \
+  "id:n; name_loc0:Q; name_loc2:Q; name_loc3:Q; name_loc4:Q; name_loc6:Q; name_loc8:Q; nameINT:q; enchantId1:n; enchantId2:n; enchantId3:n; enchantId4:n; enchantId5:n; allocationPct1:n; allocationPct2:n; allocationPct3:n; allocationPct4:n; allocationPct5:n" \
   "id IN (SELECT DISTINCT randomPropertyId FROM acore_characters.item_instance WHERE guid IN ($WORN_ITEMS))" \
   "id"
 
 export_table 23-aowow-itemset.sql aowow aowow_itemset \
-  "id:n; name_loc0:Q; refSetId:n" \
+  "id:n; name_loc0:Q; name_loc2:Q; name_loc3:Q; name_loc4:Q; name_loc6:Q; name_loc8:Q; refSetId:n" \
   "id IN (SELECT DISTINCT itemset FROM acore_world.item_template WHERE entry IN ($WORN_ENTRIES))" \
   "id"
 
@@ -494,17 +494,19 @@ export_table 23-aowow-itemset.sql aowow aowow_itemset \
 # trees) and the texts, icons and substitution data of the rank spells in dbc_spell,
 # dbc_spellicon, dbc_spellduration and dbc_spellradius. The tree tables are exported whole
 # - 892 and 33 rows; they are the catalogue itself, a selection of it would answer the
-# catalog endpoint with a half-drawn tree. The name_loc* columns of dbc_talenttab other
-# than name_loc0 are empty in all 33 rows on this server (02-tree-catalog.sql 2), so only
-# name_loc0 travels; textureFile is exported because it is real client data even though
-# the API builds the static image name itself (03-tree-art.sql).
+# catalog endpoint with a half-drawn tree. All six name_loc columns of dbc_talenttab
+# travel - the query selects its loc column by locale (ELT + loc0 fallback) - although
+# the loc2..8 cells are empty in all 33 rows on this server
+# (discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql); textureFile is
+# exported because it is real client data even though the API builds the static image
+# name itself (03-tree-art.sql).
 export_table 24-aowow-talent-tree.sql aowow dbc_talent \
   "id:n; tabId:n; row:n:\`row\`; column:n:\`column\`; rank1:n; rank2:n; rank3:n; rank4:n; rank5:n; reqTalent:n; reqRank:n; talentSpell:n; petCategory1:n; petCategory2:n" \
   "1" \
   "id"
 
 export_table 25-aowow-talent-tab.sql aowow dbc_talenttab \
-  "id:n; name_loc0:Q; iconId:n; raceMask:n; classMask:n; creatureFamilyMask:n; tabNumber:n; textureFile:Q" \
+  "id:n; name_loc0:Q; name_loc2:Q; name_loc3:Q; name_loc4:Q; name_loc6:Q; name_loc8:Q; iconId:n; raceMask:n; classMask:n; creatureFamilyMask:n; tabNumber:n; textureFile:Q" \
   "1" \
   "id"
 
@@ -540,8 +542,9 @@ log "замыкание токенов: ссылок ${#REF_SPELL_IDS[@]}"
 
 # 27 carries the node texts and the substitution data: the 2310 rank spells of the whole
 # talent catalogue plus the closure spells (2695 rows), with the columns the endpoints read
-# (name, tooltip description, icon link) and the columns the spellData map answers (the
-# three effect slots, procChance/procCharges, durationId). rank_loc0 is left out - the
+# (the six name_loc and six description_loc columns the locale selects, the icon link) and
+# the columns the spellData map answers (the three effect slots, procChance/procCharges,
+# durationId). rank_loc0 is left out - the
 # answer builds "Rank N" from the rank number, 2169 of 2310 stored labels add nothing
 # (02-tree-catalog.sql 4); the other ~140 dbc_spell columns are spell mechanics no
 # endpoint reads. The header relaxes the loader session: those omitted NOT NULL columns
@@ -550,7 +553,7 @@ log "замыкание токенов: ссылок ${#REF_SPELL_IDS[@]}"
 # are multi-line in 21 rows: the fixture INSERT carries real newlines inside the literal,
 # which the mysql client reads as one statement (02-tree-catalog.sql 4).
 export_table 27-aowow-spell-talent.sql aowow dbc_spell \
-  "id:n; name_loc0:q; description_loc0:q; iconId:n; procChance:n; procCharges:n; durationId:n; effect1Id:n; effect1AuraId:n; effect1BasePoints:n; effect1DieSides:n; effect1Periode:n; effect1MiscValue:n; effect1MiscValueB:n; effect1TriggerSpell:n; effect1ChainTarget:n; effect1RadiusId:n; effect2Id:n; effect2AuraId:n; effect2BasePoints:n; effect2DieSides:n; effect2Periode:n; effect2MiscValue:n; effect2MiscValueB:n; effect2TriggerSpell:n; effect2ChainTarget:n; effect2RadiusId:n; effect3Id:n; effect3AuraId:n; effect3BasePoints:n; effect3DieSides:n; effect3Periode:n; effect3MiscValue:n; effect3MiscValueB:n; effect3TriggerSpell:n; effect3ChainTarget:n; effect3RadiusId:n" \
+  "id:n; name_loc0:q; name_loc2:Q; name_loc3:Q; name_loc4:Q; name_loc6:Q; name_loc8:Q; description_loc0:q; description_loc2:Q; description_loc3:Q; description_loc4:Q; description_loc6:Q; description_loc8:Q; iconId:n; procChance:n; procCharges:n; durationId:n; effect1Id:n; effect1AuraId:n; effect1BasePoints:n; effect1DieSides:n; effect1Periode:n; effect1MiscValue:n; effect1MiscValueB:n; effect1TriggerSpell:n; effect1ChainTarget:n; effect1RadiusId:n; effect2Id:n; effect2AuraId:n; effect2BasePoints:n; effect2DieSides:n; effect2Periode:n; effect2MiscValue:n; effect2MiscValueB:n; effect2TriggerSpell:n; effect2ChainTarget:n; effect2RadiusId:n; effect3Id:n; effect3AuraId:n; effect3BasePoints:n; effect3DieSides:n; effect3Periode:n; effect3MiscValue:n; effect3MiscValueB:n; effect3TriggerSpell:n; effect3ChainTarget:n; effect3RadiusId:n" \
   "id IN ($SPELLSET)" \
   "id" \
   "" \

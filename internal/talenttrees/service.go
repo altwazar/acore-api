@@ -41,12 +41,15 @@ func ParseClassFilter(q url.Values) (*uint8, error) {
 
 // List answers the catalog: every class tree with class == nil, one class's three
 // trees with a class. The pet trees (classMask 0) are excluded by the query itself.
-func (s *Service) List(ctx context.Context, class *uint8) ([]TreeDTO, error) {
+// locale travels to the repository, where it selects the aowow loc column of the
+// texts (the query falls an empty cell back to loc0 - on this server the loc
+// columns are empty, so every locale answers the enUS text today).
+func (s *Service) List(ctx context.Context, class *uint8, locale string) ([]TreeDTO, error) {
 	mask := int32(0)
 	if class != nil {
 		mask = 1 << (*class - 1)
 	}
-	rows, err := s.repo.Nodes(ctx, mask)
+	rows, err := s.repo.Nodes(ctx, mask, locale)
 	if err != nil {
 		return nil, err
 	}
