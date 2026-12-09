@@ -19,10 +19,12 @@
 # `make seed-gen` shows real changes only.
 #
 # Values are read as TSV and quoted by this script. Text may be any printable UTF-8 - the
-# localized item names are Cyrillic, Chinese, Korean - but a single quote is doubled into the
-# literal; a backslash or a control byte cannot be quoted safely out of TSV and stops the
-# script instead of producing a broken INSERT. Numeric columns must look numeric. The
-# research user needs SELECT only.
+# localized item names are Cyrillic, Chinese, Korean, talent descriptions span several
+# lines, icon paths carry backslashes - a single quote and a backslash are doubled into
+# the SQL literal (mysql --batch escapes both, and tabs, newlines, CRs and NULs into
+# two-character sequences; the script decodes those back). A control byte other than a
+# newline still stops the script instead of producing a broken INSERT. Numeric columns
+# must look numeric. The research user needs SELECT only.
 set -euo pipefail
 
 IMAGE=${IMAGE:-docker.io/library/mysql:8.4}
@@ -111,8 +113,35 @@ log "персонажей ${#CHAR_IDS[@]}, аккаунтов ${#ACCOUNTS[@]}, �
 # For n/N/q/Q the selected expression is `name`, or expr when it is given.
 # The seventh argument of export_table, extra, is a list of VALUES tuples ("(a, b, c); ...")
 # printed after the selected rows, for fixture rows the research database does not have.
+# The eighth argument, header_extra, is SQL/comment text printed after the session header:
+# the dbc_spell fixture exports a column subset and needs the loader session relaxed.
 AWK_INSERT=$(
 cat <<'AWK'
+function unbatch(v,   out, i, len, c) {
+  # mysql --batch escapes tab, newline, carriage return, NUL and backslash into
+  # two-character sequences (\t, \n, \r, \0, \\). Decode them so the SQL literal can
+  # carry the real text: 21 talent descriptions of aowow.dbc_spell are multi-line.
+  # A decoded NUL becomes \001 and the control-byte check below refuses it, and a decoded
+  # CR the same way. A real backslash in the data returns as a single backslash and the
+  # text branch below doubles it for the SQL literal.
+  out = ""
+  len = length(v)
+  for (i = 1; i <= len; i++) {
+    c = substr(v, i, 1)
+    if (c == "\\") {
+      i++
+      c = substr(v, i, 1)
+      if (c == "n") out = out "\n"
+      else if (c == "t") out = out "\t"
+      else if (c == "r") out = out "\r"
+      else if (c == "0") out = out "\001"
+      else out = out c
+    } else {
+      out = out c
+    }
+  }
+  return out
+}
 BEGIN {
   FS = "\t"
   n = split(spec, e, ";")
@@ -134,6 +163,10 @@ BEGIN {
   print "-- read back as UTC, otherwise the import shifts creation_date and joindate."
   print "SET SESSION time_zone = '+00:00';"
   print "SET NAMES utf8mb4;"
+  if (header_extra != "") {
+    print ""
+    print header_extra
+  }
   print ""
 }
 {
@@ -144,12 +177,17 @@ BEGIN {
       v = expr[i]
     } else {
       f++
-      v = $f
-      # TSV cannot carry a tab or a newline (batch escapes them, so a literal backslash
-      # in the data shows up doubled) or a control byte: such a value is refused. A
-      # quote is safe once doubled into the SQL literal; UTF-8 text bytes are >= 0x80
-      # and pass through untouched.
-      if (index(v, "\\") || v ~ /[\001-\037\177]/) {
+      v = unbatch($f)
+      # The tooltip text of aowow carries Windows line endings; the fixture normalizes
+      # CRLF to LF (universal newlines), a lone CR is refused by the check below.
+      gsub(/\r\n/, "\n", v)
+      # A tab, a carriage return, a NUL or any other control byte outside the decoded
+      # newline cannot be carried by the literal and is refused (02-tree-catalog.sql 4
+      # counts the only decoded newlines: 21 multi-line talent descriptions). A quote is
+      # doubled into the literal; a real backslash - every dbc_spellicon.iconPath has
+      # two - is doubled for the SQL literal, which the client reads back as one. UTF-8
+      # text bytes are >= 0x80 and pass through untouched.
+      if (v ~ /[\001-\011\013-\037\177]/) {
         printf "нельзя корректно экранировать значение: %s\n", $0 > "/dev/stderr"
         exit 3
       }
@@ -165,6 +203,7 @@ BEGIN {
       } else if (kind[i] == "n" || kind[i] == "N") {
         # numbers are written unquoted
       } else {
+        gsub(/\\/, "\\\\", v)
         gsub(/'/, "''", v)
         v = "'" v "'"
       }
@@ -193,7 +232,7 @@ AWK
 )
 
 export_table() {
-  local file=$1 schema=$2 table=$3 spec=$4 where=$5 order=$6 extra=${7-}
+  local file=$1 schema=$2 table=$3 spec=$4 where=$5 order=$6 extra=${7-} header_extra=${8-}
   extra=${extra//$'\n'/}
   local cols=() selects=() entry col kind expr
   IFS=';' read -ra entries <<< "$spec"
@@ -227,7 +266,8 @@ export_table() {
   want=$(mysql_query -N -e "SELECT COUNT(*) FROM $schema.\`$table\` WHERE $where;")
   # Written next to the target and moved only after the checks pass, so a failed run cannot
   # leave a truncated fixture behind.
-  awk -v spec="$spec" -v schema="$schema" -v table="$table" -v cols="$col_list" -v extra="$extra" "$AWK_INSERT" "$tmp" > "$file.partial"
+  awk -v spec="$spec" -v schema="$schema" -v table="$table" -v cols="$col_list" -v extra="$extra" \
+      -v header_extra="$header_extra" "$AWK_INSERT" "$tmp" > "$file.partial"
   rm -f "$tmp"
   # The rows this script synthesizes (extra) are not in the research database, so they are
   # counted out of the file before comparing it with the source.
@@ -299,11 +339,10 @@ export_table 05-guild-member.sql acore_characters guild_member \
 # talents (28 in all), the second has 13. There is no exclusion in the WHERE for them: if a
 # future export ever answers a real row for one of these spells, the loader stops on the
 # PRIMARY KEY of character_talent instead of writing the spell twice.
-# SYNTHETIC_TALENT_SPELLS lists the same spells: they also have to enter the aowow reference
-# export below, whose selection follows what the roster references, and the roster does not
-# reference these. The measurements and the resulting numbers are in
+# The seven synthesized spells are referenced by no real roster row either; the aowow
+# talent reference below (14) exports the whole catalogue, so they resolve there without a
+# special selection. The measurements and the resulting numbers are in
 # discovery/endpoint/api/v1/characters/10-talent-points.sql.
-SYNTHETIC_TALENT_SPELLS="20208, 20216, 31821, 20239, 20101, 20096, 20143"
 export_table 06-character-talent.sql acore_characters character_talent \
   "guid:n; spell:n; specMask:n" \
   "guid IN ($CHAR_IN)" \
@@ -351,11 +390,12 @@ export_table 12-playerbots-bot-type.sql acore_playerbots playerbots_account_type
   "account_id"
 
 # 13/14: the aowow rows the seeded achievements and talents resolve against, so the card
-# queries can join the reference locally. Only numbers are exported: the card reads the
-# achievement points and the talent tab, and its labels are Go dictionaries
-# (08-dictionaries.sql). faction and map are NOT NULL without a default. The selection is
-# by what the characters reference, not by whole tables: the reference holds tens of
-# thousands of rows.
+# queries can join the reference locally. Only the achievement ids the characters reference
+# are exported: the achievement table holds tens of thousands of rows. faction and map are
+# NOT NULL without a default. The talent catalogue is the exception - it is exported whole
+# (2358 rows): maxRank groups aowow_talents by talent id and must see ranks the characters
+# did not take, and the stage 10 talent endpoints need every node of every tree
+# (discovery/endpoint/api/v1/talents/).
 export_table 13-aowow-achievement.sql aowow aowow_achievement \
   "id:n; faction:n; map:n; category:n; points:n" \
   "id IN (SELECT DISTINCT achievement FROM acore_characters.character_achievement WHERE guid IN ($CHAR_IN))" \
@@ -363,8 +403,7 @@ export_table 13-aowow-achievement.sql aowow aowow_achievement \
 
 export_table 14-aowow-talent.sql aowow aowow_talents \
   "id:n; class:n; petTypeMask:n; tab:n; row:n; col:n; spell:n; rank:n" \
-  "(spell IN (SELECT DISTINCT spell FROM acore_characters.character_talent WHERE guid IN ($CHAR_IN))
-    OR spell IN ($SYNTHETIC_TALENT_SPELLS))" \
+  "1" \
   "id, \`rank\`"
 
 # ------------------------------------------------------------------ equipment fixtures
@@ -446,5 +485,56 @@ export_table 23-aowow-itemset.sql aowow aowow_itemset \
   "id:n; name_loc0:Q; refSetId:n" \
   "id IN (SELECT DISTINCT itemset FROM acore_world.item_template WHERE entry IN ($WORN_ENTRIES))" \
   "id"
+
+# ------------------------------------------------------------------ talent tree fixtures
+
+# 24-27: the talent tree reference (stage 10, discovery/endpoint/api/v1/talents/). The
+# catalog endpoint GET /api/v1/catalog/talent-trees reads dbc_talent (the 892 nodes with
+# row/column, the five rank spells and the prerequisite pair), dbc_talenttab (the 33
+# trees) and the texts and icons of the rank spells in dbc_spell and dbc_spellicon. The
+# tree tables are exported whole - 892 and 33 rows; they are the catalogue itself, a
+# selection of it would answer the catalog endpoint with a half-drawn tree. The name_loc*
+# columns of dbc_talenttab other than name_loc0 are empty in all 33 rows on this server
+# (02-tree-catalog.sql 2), so only name_loc0 travels; textureFile is exported because it
+# is real client data even though the API builds the static image name itself
+# (03-tree-art.sql).
+export_table 24-aowow-talent-tree.sql aowow dbc_talent \
+  "id:n; tabId:n; row:n:\`row\`; column:n:\`column\`; rank1:n; rank2:n; rank3:n; rank4:n; rank5:n; reqTalent:n; reqRank:n; talentSpell:n; petCategory1:n; petCategory2:n" \
+  "1" \
+  "id"
+
+export_table 25-aowow-talent-tab.sql aowow dbc_talenttab \
+  "id:n; name_loc0:Q; iconId:n; raceMask:n; classMask:n; creatureFamilyMask:n; tabNumber:n; textureFile:Q" \
+  "1" \
+  "id"
+
+# 26 closes the icons: the union of every icon the exported spells and every tab name -
+# all 33 tabs, the three pet tabs included, so the exported dbc_talenttab rows resolve
+# completely even though the endpoint answers 30 trees (02-tree-catalog.sql 4).
+export_table 26-aowow-spell-icon.sql aowow dbc_spellicon \
+  "id:n; iconPath:Q" \
+  "id IN (SELECT s.iconId FROM aowow.dbc_spell AS s WHERE s.id IN (SELECT spell FROM aowow.aowow_talents)
+          UNION SELECT iconId FROM aowow.dbc_talenttab)" \
+  "id"
+
+# 27 carries the node texts: the 2310 rank spells of the whole talent catalogue, with the
+# three columns the endpoints read (name, tooltip description, icon link). rank_loc0 is
+# left out - the answer builds "Rank N" from the rank number, 2169 of 2310 stored labels
+# add nothing (02-tree-catalog.sql 4). The header relaxes the loader session: dbc_spell
+# has ~175 more NOT NULL columns without defaults (spell mechanics no endpoint reads),
+# and a strict-mode import refuses an INSERT that omits them - measured as
+# ERROR 1364 against the test database's sql_mode on a clean mysql 8.4. The descriptions
+# are multi-line in 21 rows: the fixture INSERT carries real newlines inside the literal,
+# which the mysql client reads as one statement (02-tree-catalog.sql 4).
+export_table 27-aowow-spell-talent.sql aowow dbc_spell \
+  "id:n; name_loc0:q; description_loc0:q; iconId:n" \
+  "id IN (SELECT spell FROM aowow.aowow_talents)" \
+  "id" \
+  "" \
+  "-- The column list below is a subset: dbc_spell stores about 175 further NOT NULL columns
+-- without defaults, spell mechanics no endpoint reads. The session gives up
+-- STRICT_TRANS_TABLES so the omitted columns load as their implicit zeros instead of
+-- refusing the row.
+SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION';"
 
 log "готово: $SEED_DIR"

@@ -1,12 +1,14 @@
 # Сиды тест-БД
 
 Минимальный набор строк, который нужен, чтобы проверить `GET /api/v1/characters`, карточку
-персонажа (`GET /api/v1/characters/{id}`, `GET /api/v1/characters/by-name/{name}`) и снаряжение
-(`GET /api/v1/characters/{id}/equipment`, `GET /api/v1/characters/by-name/{name}/equipment`): поля
+персонажа (`GET /api/v1/characters/{id}`, `GET /api/v1/characters/by-name/{name}`), снаряжение
+(`GET /api/v1/characters/{id}/equipment`, `GET /api/v1/characters/by-name/{name}/equipment`)
+и таланты (`GET /api/v1/characters/{id}/talents`, `GET /api/v1/catalog/talent-trees`): поля
 карточки списка и карточки целиком, enum-ы, каждый фильтр и все блоки ответа — ачивки, скиллы,
-арену, таланты, бот-флаги, надетые предметы со всеми полями ответа. Это не срез боевого ростера и
-не фикстура для всех будущих endpoint-ов — только перечисленное ниже. Загружаются `make seed`
-(после структуры из `db/schema`), перегенерируются `make seed-gen`.
+арену, таланты, бот-флаги, надетые предметы со всеми полями ответа, полные деревья талантов со
+справочной `aowow`. Это не срез боевого ростера и не фикстура для всех будущих endpoint-ов —
+только перечисленное ниже. Загружаются `make seed` (после структуры из `db/schema`),
+перегенерируются `make seed-gen`.
 
 Аккаунты для входа (`15-account-auth.sql`) — единственное исключение: они не из боевой базы и
 не генерируются `make seed-gen`, см. раздел «Фикстуры входа» ниже.
@@ -28,7 +30,7 @@
 | `11-arena-team-member.sql` | 23 | `acore_characters.arena_team_member` |
 | `12-playerbots-bot-type.sql` | 36 | `acore_playerbots.playerbots_account_type` |
 | `13-aowow-achievement.sql` | 78 | `aowow.aowow_achievement` |
-| `14-aowow-talent.sql` | 504 | `aowow.aowow_talents` |
+| `14-aowow-talent.sql` | 2358 | `aowow.aowow_talents` (вся таблица: цена ранка и позиции узла) |
 | `15-account-auth.sql` | 10 + 5 + 3 + 2 | `acore_auth.account`, `account_access`, `account_banned`, `ip_banned` |
 | `16-character-inventory.sql` | 919 | `acore_characters.character_inventory` |
 | `17-item-instance.sql` | 919 | `acore_characters.item_instance` |
@@ -38,6 +40,10 @@
 | `21-aowow-itemenchantment.sql` | 91 | `aowow.aowow_itemenchantment` |
 | `22-aowow-itemrandomenchant.sql` | 4 | `aowow.aowow_itemrandomenchant` |
 | `23-aowow-itemset.sql` | 12 | `aowow.aowow_itemset` |
+| `24-aowow-talent-tree.sql` | 892 | `aowow.dbc_talent` (вся таблица: узлы деревьев, позиции, prereq, ранк-спеллы) |
+| `25-aowow-talent-tab.sql` | 33 | `aowow.dbc_talenttab` (вся таблица: деревья, `classMask`, `tabNumber`, иконка) |
+| `26-aowow-spell-icon.sql` | 675 | `aowow.dbc_spellicon` (иконки всех талантовых спеллов, только `id` и `iconPath`) |
+| `27-aowow-spell-talent.sql` | 2310 | `aowow.dbc_spell` (все ранк-спеллы талантов: `id`, `name_loc0`, `description_loc0`, `iconId`; колонки — только читаемые endpoint-ом, остальные NOT NULL-колонки таблица отдаёт нулями, файл снимает `STRICT_TRANS_TABLES` на время загрузки) |
 
 Порядок важен из-за отсылочных полей: сначала `account` и `guild`, затем `characters`, справочники
 `aowow`, строки персонажа, арена и бот-типы. Имена таблиц в файлах указаны полностью, вместе со
@@ -98,6 +104,14 @@
   4 инстанса с суффиксом (у 2507 Keles — «of the Bear» на поясе и плаще), 328 инстансов с
   наложенным зачарованием; 25 персонажей носят хотя бы одну вещь с сокетом (5 сокетов и 5
   бонусов у 47 Adnin).
+- **талантовый справочник целиком**: `aowow_talents`, `dbc_talent` и `dbc_talenttab` выгружены
+  полностью (2358 / 892 / 33 строки), поэтому `/catalog/talent-trees` отвечает все 30 классовых
+  деревьев (829 узлов без трёх пет-деревьев охотника), а каждый выученный талант ростера
+  находит строку `aowow_talents` с ценой ранка и позицией; у каждого ранк-спелла этих деревьев
+  есть строка `dbc_spell` с описанием и иконка в `dbc_spellicon` (675 иконок, 2310 спеллов) —
+  замыкание проверяет `discovery/endpoint/api/v1/talents/04-verify-fixtures.sql`. Формы, которой
+  на ростере нет, сид не изображает: `dbc_talent.reqRank = 0` у одноранговых целей и две битые
+  ссылки prereq (1409, 1994) приехали как есть с боевой базы; многострочных описаний — 21.
 
 ## Фикстуры входа (`15-account-auth.sql`)
 
@@ -146,8 +160,9 @@
    `RESEARCH_DB_PASSWORD` из окружения; в репозитории пароля нет.
 3. Перезалить и проверить покрытие: `make testdb-reset && make testdb && make seed`, затем
    `discovery/endpoint/api/v1/characters/04-verify-fixtures.sql` (таблицы списка),
-   `discovery/endpoint/api/v1/characters/09-verify-card-fixtures.sql` (таблицы карточки) и
-   `discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql` (таблицы снаряжения) — в них
+   `discovery/endpoint/api/v1/characters/09-verify-card-fixtures.sql` (таблицы карточки),
+   `discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql` (таблицы снаряжения) и
+   `discovery/endpoint/api/v1/talents/04-verify-fixtures.sql` (таблицы талантов) — в них
    записаны ожидаемые числа строк, целостность замыкания и значения карточек для тестов.
 4. Обновить ожидаемые числа там же и в этом файле, закоммитить `manifest.tsv` и `*.sql` одним
    коммитом.
@@ -157,7 +172,9 @@
 с капитанами и членствами, типы ботов и строки `aowow` под использованные ачивки и спеллы; для
 снаряжения — надетые строки `character_inventory` и замыкание по ним: `item_instance`, колонки
 `item_template`, которые читает endpoint, все локали имён этих предметов и `aowow`-строки иконок,
-зачарований, суффиксов и сетов, поэтому в `manifest.tsv` перечислены только персонажи и аккаунты
+зачарований, суффиксов и сетов; для талантов — целиком `aowow_talents`, `dbc_talent` и
+`dbc_talenttab` и замыкание по всем их спеллам: `dbc_spell` (колонки, которые читает endpoint) и
+`dbc_spellicon`. Поэтому в `manifest.tsv` перечислены только персонажи и аккаунты
 без персонажей. Вывод детерминированный: те же строки дают байт-в-байт те же файлы, и `git diff`
 после `make seed-gen` показывает только реальные изменения.
 
@@ -175,11 +192,16 @@
   потому что в схеме они `NOT NULL` без значения по умолчанию;
 - из `aowow` для карточки выгружаются только числа (`aowow_achievement`: id и очки, `aowow_talents`:
   id, класс, ветка, позиции, спелл, ранг) — подписи карточки живут в словарях `internal/catalog`.
-  Снаряжение берет из `aowow` и тексты: строку иконки (`dbc_itemdisplayinfo.inventoryIcon1`), имена
-  зачарований, суффиксов и сетов (`name_loc0`) — других источников иконок на сервере нет
-  (`discovery/endpoint/api/v1/equipment/02-icon.sql`); имена не содержат ничего, кроме игровых
-  названий. Локализованные имена предметов (`item_template_locale.Name`) — игровые тексты из
-  `acore_world`, в сидах они есть для всех восьми локалей, поэтому файлы сидов снаряжения не ASCII;
+  Снаряжение и таланты берут из `aowow` и тексты: строку иконки (`dbc_itemdisplayinfo.inventoryIcon1`,
+  `dbc_spellicon.iconPath`), имена зачарований, суффиксов и сетов (`name_loc0`), имена и описания
+  ранк-спеллов талантов (`dbc_spell.name_loc0`, `description_loc0`) — других источников иконок и
+  текстов талантов на сервере нет (`discovery/endpoint/api/v1/equipment/02-icon.sql`,
+  `discovery/endpoint/api/v1/talents/02-tree-catalog.sql`); имена и описания содержат только
+  игровые тексты (тултипы с кодами подстановки) и служебные пути иконок. Локализованные имена
+  предметов (`item_template_locale.Name`) — игровые тексты из `acore_world`, в сидах они есть для
+  всех восьми локалей, поэтому файлы сидов снаряжения не ASCII; описания талантов в `aowow`
+  заполнены только для enUS, многострочные приходят как есть (`\n` внутри значения), а `iconPath`
+  содержит обратные слеши — `make-seed.sh` экранирует их для SQL-литералов;
 
 Имена аккаунтов, гильдий и персонажей — игровые, из открытого ростера. Проверка «секретов нет» —
 раздел `no secrets` в `04-verify-fixtures.sql`; там же проверяется, что все имена персонажей ASCII и
@@ -202,6 +224,8 @@
 
 - `make testdb` — контейнер со схемами и структурой из `db/schema`;
 - `make seed` — загрузка этих файлов пользователем root внутри контейнера (у пользователя `acore`
-  только SELECT);
+  только SELECT); `27-aowow-spell-talent.sql` на время своей загрузки снимает
+  `STRICT_TRANS_TABLES`: у `dbc_spell` сотни NOT NULL-колонок без дефолта, выгружены только
+  читаемые endpoint-ом, остальные должны грузиться нулями, а не отказом;
 - повторная загрузка в ту же базу даёт duplicate key — нужен `make testdb-reset`;
 - сами сиды читают `04-verify-fixtures.sql`, `09-verify-card-fixtures.sql` и тесты endpoint-ов.
