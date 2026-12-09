@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -128,6 +129,29 @@ func TestTalentTreesCoverEveryPlayableClass(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = TalentTreeName(3, 2)
 	assert.True(t, ok, "Survival is the third tree of the hunter")
+}
+
+// The tree art stem is derived from the class dictionary, not stored: the 30 trees
+// of the dictionary must all build the <class file>_<tab + 1> stem the static tree
+// of the web front carries (discovery/endpoint/api/v1/talents/03-tree-art.sql).
+func TestTalentTreeImageStems(t *testing.T) {
+	want := map[uint8]string{
+		1: "warrior", 2: "paladin", 3: "hunter", 4: "rogue", 5: "priest",
+		6: "deathknight", 7: "shaman", 8: "mage", 9: "warlock", 11: "druid",
+	}
+	for class, file := range want {
+		for tab := uint8(0); tab <= 2; tab++ {
+			image, ok := TalentTreeImage(class, tab)
+			require.Truef(t, ok, "class %d must have an art stem", class)
+			assert.Equalf(t, file+"_"+strconv.Itoa(int(tab)+1), image, "tree %d of class %d", tab, class)
+		}
+	}
+
+	// The same gaps as the name dictionary: no class 10, no tab 3.
+	_, ok := TalentTreeImage(10, 0)
+	assert.False(t, ok)
+	_, ok = TalentTreeImage(2, 3)
+	assert.False(t, ok)
 }
 
 // The bot type labels come from the column comment of playerbots_account_type: the

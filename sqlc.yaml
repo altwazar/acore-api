@@ -53,6 +53,29 @@ sql:
         package: "gendb"
         out: "db/gen/equipment"
 
+  # The talents endpoint reads the learned spells of one character against the aowow
+  # rank reference (stage 10, discovery/endpoint/api/v1/talents/01-character-talents.sql).
+  - engine: "mysql"
+    queries: "db/queries/talents"
+    schema:
+      - "db/sqlc/acore_characters.sql"
+      - "db/sqlc/aowow.sql"
+    gen:
+      go:
+        package: "gendb"
+        out: "db/gen/talents"
+
+  # The talent tree catalog reads the aowow reference only: dbc_talent, dbc_talenttab
+  # and the spell texts/icons (stage 10, discovery/endpoint/api/v1/talents/02-tree-catalog.sql).
+  - engine: "mysql"
+    queries: "db/queries/talenttrees"
+    schema:
+      - "db/sqlc/aowow.sql"
+    gen:
+      go:
+        package: "gendb"
+        out: "db/gen/talenttrees"
+
   # Login reads acore_auth only: the account, its security level and the ban tables.
   - engine: "mysql"
     queries: "db/queries/auth"

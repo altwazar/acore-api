@@ -18,6 +18,8 @@ import (
 	gendb "acore-api/db/gen/characters"
 	gendbequipment "acore-api/db/gen/equipment"
 	gendbguilds "acore-api/db/gen/guilds"
+	gendbtalents "acore-api/db/gen/talents"
+	gendbtalenttrees "acore-api/db/gen/talenttrees"
 	"acore-api/internal/auth"
 	"acore-api/internal/catalogapi"
 	"acore-api/internal/characters"
@@ -26,6 +28,8 @@ import (
 	"acore-api/internal/guilds"
 	"acore-api/internal/platform/db"
 	"acore-api/internal/platform/httpx"
+	"acore-api/internal/talents"
+	"acore-api/internal/talenttrees"
 )
 
 // schemaGuardTimeout bounds the check that the five azerothcore schemas exist. The check
@@ -52,10 +56,14 @@ POST /api/v1/auth/token и GET /api/v1/auth/me, список персонаже�
 с гильдией, достижениями, ареной, навыками и талантами, снаряжение персонажа
 GET /api/v1/characters/{id}/equipment и /api/v1/characters/by-name/{name}/equipment —
 надетые предметы с именем (по локали), иконкой, качеством, характеристиками, уроном,
-сокетами, зачарованием и сетом, справочники для фронта
+сокетами, зачарованием и сетом, таланты персонажа GET /api/v1/characters/{id}/talents и
+/api/v1/characters/by-name/{name}/talents — обе сборки с очками, активной сборкой и
+взятыми талантами по веткам, справочники для фронта
 GET /api/v1/catalog/races, /catalog/classes и /catalog/genders — словари рас, классов и
 полов, GET /api/v1/catalog/equipment-slots и /catalog/inventory-types — словари слотов
-экипировки и типов инвентаря, и GET /api/v1/catalog/guilds — полный список гильдий {id, name} для автодополнения.
+экипировки и типов инвентаря, GET /api/v1/catalog/guilds — полный список гильдий {id, name}
+для автодополнения, и GET /api/v1/catalog/talent-trees — полные деревья талантов класса
+(узлы, позиции, требования, тексты ранков) для калькулятора.
 
 Примеры:
   cp .env.example .env                    # адрес слушания, доступ к базе и ключ токенов
@@ -250,6 +258,22 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 	// characters path and share its path parameters.
 	equipment.NewHandler(
 		equipment.NewService(equipment.NewSQLCRepository(gendbequipment.New(database.Pool()))),
+		cfg.DefaultLocale,
+		logger,
+	).Register(engine)
+
+	// Talents reads the learned talents of one character against the aowow rank
+	// reference; its routes hang off the characters path like equipment's.
+	talents.NewHandler(
+		talents.NewService(talents.NewSQLCRepository(gendbtalents.New(database.Pool()))),
+		cfg.DefaultLocale,
+		logger,
+	).Register(engine)
+
+	// The talent tree catalog reads the aowow reference (dbc_talent and friends),
+	// so it is a feature package with a repository; it just lives under /catalog.
+	talenttrees.NewHandler(
+		talenttrees.NewService(talenttrees.NewSQLCRepository(gendbtalenttrees.New(database.Pool()))),
 		cfg.DefaultLocale,
 		logger,
 	).Register(engine)

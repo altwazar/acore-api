@@ -1,5 +1,10 @@
 package catalog
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Talent trees: the name of a class's tree number (aowow_talents.tab, 0/1/2). The
 // names exist only in aowow.dbc_talenttab, keyed by classMask = 2^(class-1) and
 // tabNumber counted from exactly like tab; the 33 rows of that table include three
@@ -56,4 +61,22 @@ var talentTrees = map[talentTreeKey]string{
 func TalentTreeName(class uint8, tab uint8) (string, bool) {
 	name, ok := talentTrees[talentTreeKey{class: class, tab: tab}]
 	return name, ok
+}
+
+// TalentTreeImage is the stem of the tree's art files: the static tree of the web
+// front names the backdrop, the tab icon and the node overlay
+// <class file>_<tab number + 1> - paladin_1.jpg, paladin_1.gif - and the class file
+// is the lowercased dictionary key of ClassName. The API answers the stem and the
+// front composes the directory and the extension
+// (discovery/endpoint/api/v1/talents/03-tree-art.sql checks that the 30 database
+// trees map onto exactly these 30 stems).
+func TalentTreeImage(class uint8, tab uint8) (string, bool) {
+	if _, ok := talentTrees[talentTreeKey{class: class, tab: tab}]; !ok {
+		return "", false
+	}
+	name, ok := ClassName(class)
+	if !ok {
+		return "", false
+	}
+	return strings.ToLower(name) + "_" + strconv.Itoa(int(tab)+1), true
 }

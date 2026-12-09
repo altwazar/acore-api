@@ -28,7 +28,7 @@ OUT=db/sqlc
 #   * two hundred tables no query touches only make the generator slower.
 #
 # The list grows by one name when a feature starts reading another reference table.
-AOWOW_TABLES="aowow_achievement aowow_talents aowow_itemenchantment aowow_itemrandomenchant aowow_itemset dbc_itemdisplayinfo"
+AOWOW_TABLES="aowow_achievement aowow_talents aowow_itemenchantment aowow_itemrandomenchant aowow_itemset dbc_itemdisplayinfo dbc_talent dbc_talenttab dbc_spellicon dbc_spell"
 
 echo "строю подмножество схем для sqlc: $SRC -> $OUT"
 mkdir -p "$OUT"
