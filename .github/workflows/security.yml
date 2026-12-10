@@ -1,0 +1,31 @@
+name: Security
+
+# Known vulnerabilities in the dependencies of the module graph. A separate workflow on
+# purpose: it is not a required check, so a CVE that appears in somebody else's transitive
+# dependency cannot block a pull request, but the schedule still reports it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # A CVE is published independently of our commits, so the same check also runs weekly.
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Not a project dependency: the tool is fetched on demand, exactly like the sqlc
+      # generator in make sqlc, so go.mod stays clean.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

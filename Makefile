@@ -11,8 +11,19 @@ TEST_DB_HOST      := 127.0.0.1
 TEST_DB_USER      := acore
 TEST_DB_PASSWORD  := acore
 
+# CI database: a MySQL 8.4 service container reached over TCP, no podman and no volume.
+# These are ?= so an exported environment wins - CI_DB_ROOT_PASSWORD is always given that
+# way, a password never lives in this file. The acore/acore pair is the fixture of
+# testdata/init/01-schemas.sql, the same SELECT-only user the local testdb creates.
+CI_DB_HOST      ?= 127.0.0.1
+CI_DB_PORT      ?= 3306
+CI_DB_ROOT_USER ?= root
+CI_DB_USER      ?= acore
+CI_DB_PASSWORD  ?= acore
+CI_API_URL      ?= http://127.0.0.1:8080
+
 .PHONY: run build fmt vet lint test testdb testdb-logs testdb-down testdb-reset seed seed-gen \
-	dump-schema schema test-integration verify-schema sqlc
+	dump-schema schema test-integration verify-schema sqlc ci-db ci-integration ci-smoke
 
 # Regenerates db/gen from db/queries and the db/schema subset for sqlc (sqlc.yaml).
 # The generator is a dev dependency fetched on demand, go.mod stays clean.
@@ -90,3 +101,20 @@ test-integration:
 	@TEST_DB_HOST=$(TEST_DB_HOST) TEST_DB_PORT=$(DB_TEST_PORT) TEST_DB_USER=$(TEST_DB_USER) \
 	TEST_DB_PASSWORD=$(TEST_DB_PASSWORD) \
 	$(GO) test -count=1 -run 'Integration' ./...
+
+# CI targets (.github/workflows/ci.yml): the podman-free equivalents of make seed and
+# make test-integration. They talk to a MySQL over TCP, so they are also useful against any
+# other database you point them at. ci-integration adds -race, which is how the CI runs the
+# code; locally make test stays the fast one.
+ci-db:
+	@CI_DB_HOST=$(CI_DB_HOST) CI_DB_PORT=$(CI_DB_PORT) CI_DB_ROOT_USER=$(CI_DB_ROOT_USER) \
+	CI_DB_ROOT_PASSWORD="$(CI_DB_ROOT_PASSWORD)" ./scripts/ci-load-db.sh
+
+ci-integration:
+	@TEST_DB_HOST=$(CI_DB_HOST) TEST_DB_PORT=$(CI_DB_PORT) TEST_DB_USER=$(CI_DB_USER) \
+	TEST_DB_PASSWORD=$(CI_DB_PASSWORD) $(GO) test -count=1 -race -run 'Integration' ./...
+
+# Smoke check of the contract against an already running API (make run, or the binary the CI
+# job started). examples/curl.sh stays the tool that prints the answers for a human.
+ci-smoke:
+	@./scripts/ci-smoke.sh $(CI_API_URL)

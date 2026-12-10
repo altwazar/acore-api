@@ -1,0 +1,125 @@
+name: CI
+
+# The CI twin of the local workflow: make lint, make test with -race, the generated sqlc
+# code, and the integration tests plus a contract smoke check against a MySQL 8.4 seeded
+# exactly like scripts/testdb.sh + make seed do it locally.
+#
+# What stays local on purpose: dump-schema, schema, verify-schema and seed-gen need the
+# research database ($RESEARCH_DB_HOST), which is not a GitHub secret.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One run per branch: a new push supersedes the run before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Credentials of the throwaway service container. The acore/acore pair is the fixture of
+  # testdata/init/01-schemas.sql (SELECT-only), so none of this is a secret.
+  CI_DB_ROOT_PASSWORD: ci-root-fixture
+  CI_DB_USER: acore
+  CI_DB_PASSWORD: acore
+  TEST_DB_USER: acore
+  TEST_DB_PASSWORD: acore
+
+jobs:
+  lint:
+    name: lint (vet, gofmt, go mod tidy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make lint
+
+  test:
+    name: unit tests (-race)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # make test plus -race: the CI always runs the code under the race detector. The
+      # integration tests skip themselves here, they need the database of the job below.
+      - run: go test -count=1 -race ./...
+
+  sqlc:
+    name: db/gen matches db/queries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Regenerates db/sqlc from the frozen db/schema and runs the generator; db/gen is
+      # committed, so what the queries say has to be what the Go code says.
+      - run: make sqlc
+      - name: db/gen, go.mod and go.sum must be committed as generated
+        run: |
+          if ! git diff --exit-code db/gen go.mod go.sum; then
+            echo '::error::db/gen разошёлся с db/queries — запустите make sqlc и закоммитьте результат'
+            git diff --stat db/gen
+            exit 1
+          fi
+
+  integration:
+    name: integration + smoke (MySQL 8.4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mysql:
+        # The same image, charset and collation as scripts/testdb.sh, so the CI database is
+        # the local test database. MYSQL_ROOT_HOST=% is what lets the job connect through the
+        # published port: by default the image admits root only from inside the container.
+        # There is no health check: scripts/ci-load-db.sh waits for a real query instead.
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-fixture
+          MYSQL_ROOT_HOST: '%'
+        command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci
+        ports:
+          - 3306:3306
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The chain of make testdb + make seed without podman: the five schemas and the
+      # SELECT-only user, the frozen db/schema, then testdata/seed.
+      - name: Load the schemas and the fixtures
+        run: make ci-db
+      - name: Integration tests against the seeded database
+        run: make ci-integration
+      - name: Start the API on the same database
+        env:
+          API_HOST: 127.0.0.1
+          API_PORT: '8080'
+          # Authorization stays on so the smoke check exercises the bearer middleware and a
+          # real login. The key signs fixture tokens in a throwaway container: it is a test
+          # value, not a secret.
+          API_AUTH_ENABLED: 'true'
+          API_AUTH_SECRET: ci-only-signing-key-of-at-least-32-bytes-0123456789
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_USER: acore
+          DB_PASSWORD: acore
+        run: |
+          make build
+          nohup ./bin/api >"$RUNNER_TEMP/api.log" 2>&1 &
+      - name: Smoke check of the contract
+        run: make ci-smoke
+      - name: Show the API log when something failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log"
