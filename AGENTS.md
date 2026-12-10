@@ -136,6 +136,15 @@ CI - GitHub Actions (`.github/workflows/`): `ci.yml` гоняет `make lint`, `
 `dump-schema`/`schema`/`verify-schema`/`seed-gen` в CI не запускаются: им нужен `$RESEARCH_DB_*`,
 а этого в секретах GitHub нет.
 
+Версия Go в CI - `env.GO_VERSION` (1.27.5) в обоих workflow, а не `go-version-file: go.mod`:
+`go 1.27.3` в go.mod это нижняя граница, на которой код собирается, а пайплайн и сканер
+крутятся на свежем патч-релизе ветки 1.27 - в стандартной библиотеке 1.27.3 есть
+GO-2026-6859 (краш HTTP/1-сервера в `net/http`), исправлен в go1.27.4. Локальный toolchain
+- дистрибутивский `go1.27.3-X:...`: у сборки с таким номером версии `govulncheck` пропускает
+скан стандартной библиотеки и недосчитывает находки, а `GOTOOLCHAIN` в нём встроен `local`,
+поэтому raise-ить границу в go.mod нельзя пока дистрибутив не даст 1.27.4+ (локально свежий
+toolchain проверяется разово: `GOTOOLCHAIN=go1.27.5 make test`).
+
 ## Коммиты
 
 `git commit` по-английски - и заголовок, и тело, conventional commits с областью:

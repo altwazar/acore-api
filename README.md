@@ -214,6 +214,13 @@ secret is involved, and the login the smoke check performs uses the fixture acco
 `.github/workflows/security.yml` runs `govulncheck` on push, on pull requests and once a week: a CVE
 in a dependency reports itself without being a required check, so it cannot block a pull request.
 
+Both workflows install Go from `env.GO_VERSION` (`1.27.5`) rather than from `go.mod`: the `go`
+directive of `go.mod` (1.27.3) is the floor the code compiles with, while the pipeline runs the
+newest patch release of the 1.27 branch - the standard library of 1.27.3 carries GO-2026-6859, a
+crash of the HTTP/1 server in `net/http`, fixed in go1.27.4. Run `govulncheck` under a released Go:
+a distribution build whose version is not a plain release (`go1.27.3-X:...`) makes the scanner skip
+the standard library and report fewer findings than there are.
+
 `make dump-schema`, `make schema`, `make verify-schema` and `make seed-gen` stay local: they need
 `$RESEARCH_DB_HOST`, research access to the production database, which is not stored on GitHub.
 
