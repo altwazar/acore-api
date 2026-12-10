@@ -2,7 +2,7 @@
 -- the small coded vocabularies, each pinned down by what the server data actually contains
 -- (stage 9).
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/equipment/04-dictionaries.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/equipment/04-dictionaries.sql
 --
 -- The labels are constants of the client reference, aowow/includes/defines.php:
 -- INVTYPE_* at lines 961-989, ITEM_MOD_* at 1493-1544, ITEM_CLASS_*/ITEM_SUBCLASS_* at

@@ -6,7 +6,7 @@
 -- the queries in db/queries/auth/auth.sql and the dictionary in internal/catalog can be checked
 -- against the data rather than against the schema alone.
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/auth/01-accounts.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/auth/01-accounts.sql
 --
 -- Every statement is a SELECT: the research user has SELECT, PROCESS and SHOW DATABASES only,
 -- and the API's own database user has SELECT only - which is why the login path cannot write

@@ -7,7 +7,7 @@
 -- This file measures the four reference tables that carry it. It runs on the research
 -- database; the numbers in the comments are the research database.
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/talents/02-tree-catalog.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/talents/02-tree-catalog.sql
 
 SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;

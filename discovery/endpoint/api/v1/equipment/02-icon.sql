@@ -1,6 +1,6 @@
 -- The texts of an item and its icon: where the endpoint reads each of them (stage 9).
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/equipment/02-icon.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/equipment/02-icon.sql
 --
 -- Section 1 is the reason acore_world cannot give the icon; sections 2-4 fix the aowow table
 -- that does and the exact form of the icon name; sections 5-7 check the three aowow reference

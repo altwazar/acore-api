@@ -7,7 +7,7 @@
 -- the stage 10 fixtures, on the test database too (the schema names are the same); the
 -- numbers in the comments say which.
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/talents/01-character-talents.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/talents/01-character-talents.sql
 
 SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;

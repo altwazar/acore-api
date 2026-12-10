@@ -9,7 +9,7 @@
 -- a column selection with a loc0 fallback. It runs on the research database; the
 -- numbers in the comments are the research database.
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql
 
 SET SESSION time_zone = '+00:00';
 SET NAMES utf8mb4;

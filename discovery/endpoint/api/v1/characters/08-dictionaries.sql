@@ -5,7 +5,7 @@
 -- This file shows where each dictionary comes from and why it lives in Go instead of being read by
 -- a query. The statements run on both the research database and the test database.
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/characters/08-dictionaries.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/characters/08-dictionaries.sql
 --
 -- Text policy: names shown by the API come from the acore_* schemas, aowow is a numeric reference
 -- only. acore_world has no skillline or talenttab tables at all, its achievement_dbc has 4 rows and

@@ -5,7 +5,7 @@
 -- the same there); the counts quoted below are the research database, the fixture numbers
 -- are in 05-verify-fixtures.sql.
 --
---   mysql -h 192.168.1.91 -u opencode -p < discovery/endpoint/api/v1/equipment/01-sources.sql
+--   mysql -h "$RESEARCH_DB_HOST" -u "$RESEARCH_DB_USER" -p < discovery/endpoint/api/v1/equipment/01-sources.sql
 --
 -- The statements use PREPARE + EXECUTE ... USING on purpose: the text matches what sqlc
 -- takes from db/queries/equipment/equipment.sql (parameters `?`), and EXECUTE supplies the
