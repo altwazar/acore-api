@@ -18,7 +18,7 @@ set -uo pipefail
 
 BASE=${1:-http://127.0.0.1:8080}
 BASE=${BASE%/}
-WORK=$(TMPDIR=/tmp/opencode mktemp -d)
+WORK=$(mktemp -d)
 BODY=$WORK/body.json
 HEADERS=$WORK/headers.txt
 STATUS=0
