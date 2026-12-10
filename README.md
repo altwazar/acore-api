@@ -1,39 +1,39 @@
 # acore-api
 
-REST API поверх баз WotLK-сервера на [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk).
+REST API over the databases of a WotLK server built on [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk).
 
-Реализовано:
+Implemented:
 
-- служебные `GET /healthz` и `GET /readyz`;
-- список персонажей `GET /api/v1/characters` — пагинация, фильтры (`guildId`, `guildName`,
-  `name`, `race`, `class`, `gender`, `faction`, `isBot`), сортировка, параметр `locale`;
-- карточка персонажа `GET /api/v1/characters/{id}` и `GET /api/v1/characters/by-name/{name}` —
-  дата создания и последний вход, деньги и PvP-счётчики, ачивки, гильдия, арена, скиллы,
-  очки талантов по веткам и сборкам, бот-флаги;
-- экипировка `GET /api/v1/characters/{id}/equipment` и
-  `GET /api/v1/characters/by-name/{name}/equipment` — надетые предметы (область слотов 0..19):
-  имя с `?locale=`, иконка, прочность, брони/блок, урон и скорость оружия, характеристики,
-  сокеты с бонусом, наложенное зачарование, случайный суффикс, сет;
-- вход игровым аккаунтом `POST /api/v1/auth/token` (пароль проверяется пересчётом
-  SRP6-верификатора) и карточка аккаунта владельца токена `GET /api/v1/auth/me`;
-- таланты персонажа `GET /api/v1/characters/{id}/talents` и
-  `GET /api/v1/characters/by-name/{name}/talents` — выученные таланты по сборкам
-  (`specMask`), какая сборка активна, ранг и максимум каждого таланта, очки по веткам;
-- справочники для фронта `GET /api/v1/catalog/{races,classes,genders,equipment-slots,
-  inventory-types}` (словари), `GET /api/v1/catalog/guilds` (каталог гильдий из
-  `acore_characters.guild`) и `GET /api/v1/catalog/talent-trees` — полные деревья
-  талантов из справочной `aowow` (`dbc_talent`/`dbc_talenttab`): узлы с позициями,
-  пререквизитами, текстами ранков и именами art-файлов; фильтруется по `?class=`.
+- the service routes `GET /healthz` and `GET /readyz`;
+- the character list `GET /api/v1/characters` — pagination, filters (`guildId`, `guildName`,
+  `name`, `race`, `class`, `gender`, `faction`, `isBot`), sorting, the `locale` parameter;
+- the character card `GET /api/v1/characters/{id}` and `GET /api/v1/characters/by-name/{name}` —
+  creation date and last login, money and PvP counters, achievements, guild, arena, skills,
+  talent points per tree and per build, playerbot flags;
+- equipment `GET /api/v1/characters/{id}/equipment` and
+  `GET /api/v1/characters/by-name/{name}/equipment` — the worn items (the slot area 0..19):
+  name through `?locale=`, icon, durability, armor/block, weapon damage and speed, stats,
+  sockets with their bonus, the applied enchantment, the random suffix, the set;
+- login with a game account `POST /api/v1/auth/token` (the password is verified by
+  recomputing its SRP6 verifier) and the account card of the token owner `GET /api/v1/auth/me`;
+- character talents `GET /api/v1/characters/{id}/talents` and
+  `GET /api/v1/characters/by-name/{name}/talents` — learned talents grouped by build
+  (`specMask`), which build is active, the rank and the maximum of every talent, points per tree;
+- the catalogs for the frontend `GET /api/v1/catalog/{races,classes,genders,equipment-slots,
+  inventory-types}` (dictionaries), `GET /api/v1/catalog/guilds` (the guild catalog read from
+  `acore_characters.guild`) and `GET /api/v1/catalog/talent-trees` — the complete talent trees
+  from the `aowow` reference (`dbc_talent`/`dbc_talenttab`): nodes with their positions,
+  prerequisites, rank texts and art file names; filtered by `?class=`.
 
-Кроме служебных маршрутов, справочников и самого входа всё требует
-`Authorization: Bearer <token>`; токен выдаёт вход и живёт он короткое время
+Apart from the service routes, the catalogs and the login route itself, everything requires
+`Authorization: Bearer <token>`; login issues the token and it lives for a short time
 (`API_AUTH_TOKEN_TTL`).
 
-Контракт — `openapi.yaml` и `docs/api.md`; источники данных полей, SQL-доказательства,
-планы запросов и фикстуры — `discovery/endpoint/api/v1/{characters,auth,equipment,talents}/` и
-`testdata/seed/`.
+The contract is `openapi.yaml` and `docs/api.md`; where each field comes from, the SQL proofs,
+the query plans and the fixtures are in `discovery/endpoint/api/v1/{characters,auth,equipment,talents}/`
+and `testdata/seed/`.
 
-## Запуск
+## Running
 
 ```sh
 make testdb              # MySQL 8.4 test database in podman (127.0.0.1:3307)
@@ -41,22 +41,21 @@ cp .env.example .env     # listen address, database access, API_AUTH_SECRET
 make run                 # go run ./cmd/api
 ```
 
-Без `.env` API слушает `127.0.0.1:8080`, но без `DB_HOST`, `DB_USER` и `DB_PASSWORD` не
-стартует — доступ к базе обязателен. Локальная тест-БД из `make testdb` подходит под
-значения из `.env.example` (`acore` / `acore`, порт 3307).
+Without `.env` the API listens on `127.0.0.1:8080`, but it does not start without `DB_HOST`,
+`DB_USER` and `DB_PASSWORD` — database access is mandatory. The local test database from
+`make testdb` matches the values in `.env.example` (`acore` / `acore`, port 3307).
 
-Авторизация включена по умолчанию, поэтому в `.env` нужен ещё и `API_AUTH_SECRET` — ключ,
-которым подписываются токены; без него API падает на старте с подсказкой
-(`openssl rand -base64 32`). Локально авторизацию можно выключить целиком:
-`API_AUTH_ENABLED=false`.
+Authorization is on by default, so `.env` also needs `API_AUTH_SECRET` — the key that tokens are
+signed with; without it the API exits at startup with a hint (`openssl rand -base64 32`). For a
+local run authorization can be switched off entirely: `API_AUTH_ENABLED=false`.
 
-Ответ сервиса:
+What the service answers:
 
 ```sh
 curl http://127.0.0.1:8080/healthz   # {"status":"ok"} — the process is alive, the database is not checked
 curl http://127.0.0.1:8080/readyz    # {"status":"ok","db":{"ok":true,"latencyMs":1}} — the database answers
 
-# вход: фикстуры testdata/seed (TESTUSER / passuser, TESTGM / passgm)
+# login: the fixtures of testdata/seed (TESTUSER / passuser, TESTGM / passgm)
 curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
      -H 'Content-Type: application/json' \
      -d '{"username":"TESTUSER","password":"passuser"}'
@@ -65,59 +64,59 @@ curl -H "Authorization: Bearer $TOKEN" \
      'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
 ```
 
-`/readyz` каждый раз делает `PING` базе и отвечает 503 в `application/problem+json`, если
-база не отвечает; процесс при этом остаётся запущенным. На старте API дополнительно
-проверяет наличие всех пяти канонических схем и падает с внятной ошибкой, если какой-то
-нет или сервер недоступен.
+`/readyz` sends a `PING` to the database on every call and answers 503 in `application/problem+json`
+when the database does not answer; the process keeps running. At startup the API additionally
+checks that all five canonical schemas exist and exits with a clear error if one is missing or the
+server is unreachable.
 
-Ошибки защищённых маршрутов — 401 в `problem+json` с `WWW-Authenticate: Bearer`
-(`error="invalid_request"` без токена, `error="invalid_token"` с непринятым); вход отвечает
-401 на неверную пару имя/пароль, 403 на блокировку и баны, 429 с `Retry-After` на превышение
-нормы попыток.
+Errors of the protected routes — 401 in `problem+json` with `WWW-Authenticate: Bearer`
+(`error="invalid_request"` without a token, `error="invalid_token"` with an unaccepted one); login
+answers 401 on a wrong name/password pair, 403 on a locked or banned account, 429 with
+`Retry-After` when the login rate limit is exceeded.
 
-Проверка контракта против запущенного API:
+Checking the contract against a running API:
 
 ```sh
 ./examples/curl.sh http://127.0.0.1:8080
 ```
 
-## Конфигурация
+## Configuration
 
-Настройки читаются из `.env` и переменных окружения, флаги имеют приоритет над ними:
-флаг > переменная окружения > `.env` > значение по умолчанию. Секреты (`DB_PASSWORD`,
-`API_AUTH_SECRET`) живут только в `.env`, он в `.gitignore`; образец — `.env.example`.
-Ни пароль базы, ни ключ подписи не являются флагами командной строки и не попадают в логи
-и сообщения об ошибках.
+Settings are read from `.env` and environment variables, and flags take priority over them:
+flag > environment variable > `.env` > default. Secrets (`DB_PASSWORD`,
+`API_AUTH_SECRET`) live only in `.env`, which is in `.gitignore`; the sample is `.env.example`.
+Neither the database password nor the signing key is a command line flag, and neither reaches the
+logs or the error messages.
 
-| Флаг | Переменная | Умолчание | Назначение |
+| Flag | Variable | Default | Purpose |
 | --- | --- | --- | --- |
-| `--host` | `API_HOST` | `127.0.0.1` | IP или хостнейм для слушания |
-| `--port` | `API_PORT` | `8080` | TCP-порт |
-| `--env-file` | — | `.env` | путь до файла `.env` |
-| `--version` | — | — | версия собранного бинарника |
-| `--db-host` | `DB_HOST` | — | адрес MySQL-сервера azerothcore, обязателен |
-| `--db-port` | `DB_PORT` | `3306` | порт MySQL |
-| `--db-user` | `DB_USER` | — | пользователь базы, обязателен |
-| — | `DB_PASSWORD` | — | пароль пользователя, обязателен; только окружение или `.env` |
-| — | `API_LOG_FORMAT` | `text` | формат access-лога: `text` или `json` |
-| — | `API_DEV` | `false` | отладочные логи gin и debug-уровень |
-| — | `API_DEFAULT_LOCALE` | `enUS` | значение `?locale=` по умолчанию |
-| — | `API_TRUSTED_PROXIES` | — | адреса прокси, чьему `X-Forwarded-For` верим (IP и CIDRs); без них адрес клиента — соединение целиком |
-| — | `API_AUTH_ENABLED` | `true` | требовать Bearer-токен на всех маршрутах, кроме публичных |
-| — | `API_AUTH_SECRET` | — | ключ HS256 для подписи токенов, ≥32 байт; обязателен при включённой авторизации |
-| — | `API_AUTH_TOKEN_TTL` | `1h` | срок жизни токена (от `1m` до `24h`), отозвать раньше нельзя |
-| — | `API_AUTH_ISSUER` | `acore-api` | издатель в токене, требуется при проверке |
-| — | `API_AUTH_REALM_ID` | `-1` | RealmId строки `account_access`, `-1` — любой realm |
-| — | `API_AUTH_LOGIN_RATE` | `10-M` | норма попыток входа на адрес и на имя («лимит-период»: `S`, `M`, `H`, `D`) |
+| `--host` | `API_HOST` | `127.0.0.1` | IP or hostname to listen on |
+| `--port` | `API_PORT` | `8080` | TCP port |
+| `--env-file` | — | `.env` | path to the `.env` file |
+| `--version` | — | — | version of the built binary |
+| `--db-host` | `DB_HOST` | — | address of the azerothcore MySQL server, required |
+| `--db-port` | `DB_PORT` | `3306` | MySQL port |
+| `--db-user` | `DB_USER` | — | database user, required |
+| — | `DB_PASSWORD` | — | user password, required; environment or `.env` only |
+| — | `API_LOG_FORMAT` | `text` | access log format: `text` or `json` |
+| — | `API_DEV` | `false` | gin debug logs and the debug level |
+| — | `API_DEFAULT_LOCALE` | `enUS` | default value of `?locale=` |
+| — | `API_TRUSTED_PROXIES` | — | proxies whose `X-Forwarded-For` is trusted (IPs and CIDRs); without them the client address is the whole connection |
+| — | `API_AUTH_ENABLED` | `true` | require a Bearer token on every route except the public ones |
+| — | `API_AUTH_SECRET` | — | HS256 key signing tokens, ≥32 bytes; required when authorization is on |
+| — | `API_AUTH_TOKEN_TTL` | `1h` | token lifetime (from `1m` to `24h`), it cannot be revoked earlier |
+| — | `API_AUTH_ISSUER` | `acore-api` | issuer written into the token and demanded on verification |
+| — | `API_AUTH_REALM_ID` | `-1` | RealmId of the `account_access` row, `-1` — any realm |
+| — | `API_AUTH_LOGIN_RATE` | `10-M` | login rate limit per address and per name ("limit-period": `S`, `M`, `H`, `D`) |
 
-`--help` печатает это же описание с примерами прямо из бинарника.
+`--help` prints the same description with examples straight from the binary.
 
-Имена схем не настраиваются: `acore_auth`, `acore_characters`, `acore_playerbots`,
-`acore_world`, `aowow` зашиты в код и SQL (`internal/platform/db.Schemas`). Строка
-подключения строится без имени базы, пул соединений один на все пять схем, таблицы в SQL
-указываются с именем схемы.
+Schema names are not configurable: `acore_auth`, `acore_characters`, `acore_playerbots`,
+`acore_world`, `aowow` are baked into the code and the SQL (`internal/platform/db.Schemas`). The
+connection string is built without a database name, one connection pool serves all five schemas,
+and SQL always names tables with their schema.
 
-## Тест-БД
+## Test database
 
 ```sh
 make testdb          # start the container (or reuse it) and wait until it is ready
@@ -129,170 +128,172 @@ make seed-gen        # regenerate those fixtures from the research database
 ./scripts/testdb.sh exec   # mysql shell inside the container
 ```
 
-Контейнер `acore-api-testdb`, образ `mysql:8.4` (та же версия сервера, что на боевом
-AzerothCore), адрес `127.0.0.1:3307`, том `acore-api-testdb-data-3307`. Из
-`testdata/init/01-schemas.sql` создаются пять схем (charset/collation — как на боевом) и
-пользователь `acore` только с `SELECT` — записи в тестах падают сами. На свежий том один
-раз загружается структура из `db/schema/*.sql` — 693 таблицы, слепок боевой БД без
-данных; при повторных `make testdb` она не трогается, сиды переживают перезапуск.
+Container `acore-api-testdb`, image `mysql:8.4` (the same server version as the production
+AzerothCore), address `127.0.0.1:3307`, volume `acore-api-testdb-data-3307`.
+`testdata/init/01-schemas.sql` creates the five schemas (charset/collation as on production) and
+the user `acore` with `SELECT` only — writes in tests fail on their own. A fresh volume gets the
+structure from `db/schema/*.sql` once — 693 tables, a snapshot of the production database without
+data; repeated `make testdb` leaves it untouched, and the fixtures survive a restart.
 
-Фикстуры `testdata/seed/*.sql` — минимальная выборка из боевой базы, достаточная для полей и
-фильтров списка персонажей, карточки, экипировки и талантов (40 аккаунтов, 58 персонажей из них 51 бот,
-21 гильдия, 105 рангов, 48 членств, 985 талантов, из них 7 синтетических — вторая сборка у
-2507, из-за которой его строка `characters` выгружена с `talentGroupsCount = 2` и
-`activeTalentGroup = 1`; 919 надетых предметов всех 58 персонажей и их замыкание — 487 шаблонов
-со всеми восемью локалями имён, иконки, зачарования, суффиксы и сеты из `aowow`; целая
-таблица талантов `aowow_talents` и замыкание деревьев — 892 узла `dbc_talent`, 33 дерева
-`dbc_talenttab`, 675 иконок `dbc_spellicon` и 2310 ранк-заклинаний `dbc_spell`). Получает их
-`make seed-gen` из `testdata/seed/manifest.tsv` (тот же исследовательский доступ, пароль из
-окружения); правила покрытия и отсутствие секретов — в `testdata/seed/README.md`, проверка —
-`discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`,
-`discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql` и
-`discovery/endpoint/api/v1/talents/04-verify-fixtures.sql`. Аккаунты для входа
-(`testdata/seed/15-account-auth.sql`) написаны руками: SRP6-пары вычислены для фикстур, и
-`make seed-gen` их не трогает.
+The fixtures `testdata/seed/*.sql` are a minimal export from the production database, enough for
+the fields and the filters of the character list, the card, the equipment and the talents (40
+accounts, 58 characters of which 51 are playerbots, 21 guilds, 105 ranks, 48 memberships, 985
+talents, 7 of them synthetic — the second build of 2507, which is why his `characters` row is
+exported with `talentGroupsCount = 2` and `activeTalentGroup = 1`; 919 worn items of all 58
+characters and their closure — 487 item templates with all eight name locales, icons,
+enchantments, suffixes and sets from `aowow`; the whole talent table `aowow_talents` and the
+closure of the trees — 892 `dbc_talent` nodes, 33 `dbc_talenttab` trees, 675 `dbc_spellicon` icons
+and 2310 rank spells of `dbc_spell`). `make seed-gen` regenerates them from
+`testdata/seed/manifest.tsv` (the same research access, the password from the environment); the
+coverage rules and the absence of secrets are described in `testdata/seed/README.md`, the checks
+are `discovery/endpoint/api/v1/characters/04-verify-fixtures.sql`,
+`discovery/endpoint/api/v1/equipment/05-verify-fixtures.sql` and
+`discovery/endpoint/api/v1/talents/04-verify-fixtures.sql`. The login accounts
+(`testdata/seed/15-account-auth.sql`) are written by hand: their SRP6 pairs were computed for the
+fixtures, and `make seed-gen` does not touch them.
 
-## Структура тест-БД и эталонный слепок
+## Test database structure and the canonical snapshot
 
-`db/schema/*.sql` — отнормализованный DDL-слепок боевой БД (только таблицы, без данных).
-Это эталон: он не подгоняется под код, тесты или генераторы (см. AGENTS.md).
+`db/schema/*.sql` is a normalized DDL snapshot of the production database (tables only, no data).
+It is the reference: it is never adapted to the code, the tests or the generators (see AGENTS.md).
 
 ```sh
-make dump-schema     # mysqldump --no-data боевой БД -> discovery/schema/ (не в git)
-make schema          # discovery/schema -> db/schema ( qualified имена, CREATE DATABASE )
-make verify-schema   # сверка тест-БД с боевой: diff DDL + fingerprint information_schema
+make dump-schema     # mysqldump --no-data of the production database -> discovery/schema/ (not in git)
+make schema          # discovery/schema -> db/schema (qualified names, CREATE DATABASE)
+make verify-schema   # test database against production: DDL diff + information_schema fingerprint
 ```
 
-Для `dump-schema`/`verify-schema` нужны `RESEARCH_DB_HOST/PORT/USER/PASSWORD` —
-исследовательский доступ к боевому MySQL (только SELECT), пароль только из окружения.
-Сверка сравнивает дампы, снятые одним и тем же клиентом (mysqldump 8.4 из образа
-`mysql:8.4`), и отпечатки `information_schema` (колонки, индексы, движки, коллизии);
-последний прогон — ноль расхождений на всех пяти схемах.
+`dump-schema`/`verify-schema` need `RESEARCH_DB_HOST/PORT/USER/PASSWORD` — research access to the
+production MySQL (SELECT only), the password from the environment only. The comparison diffs dumps
+taken by the same client (mysqldump 8.4 from the `mysql:8.4` image) and fingerprints of
+`information_schema` (columns, indexes, engines, collations); the last run — zero differences
+across all five schemas.
 
-## Команды
+## Commands
 
-| Команда | Что делает |
+| Command | What it does |
 | --- | --- |
-| `make run` | запуск API (`go run ./cmd/api`) |
-| `make build` | сборка в `bin/api`, версия прошивается через `-ldflags` |
-| `make vet`, `make lint` | `go vet` + `gofmt -l` + `go mod tidy -diff` (прямые импорты должны быть в direct-блоке) |
-| `make test` | тесты, внешних зависимостей не требует |
-| `make test-integration` | тесты против тест-БД (`make testdb`), переменные `TEST_DB_*` |
+| `make run` | starts the API (`go run ./cmd/api`) |
+| `make build` | builds `bin/api`, the version is embedded through `-ldflags` |
+| `make vet`, `make lint` | `go vet` + `gofmt -l` + `go mod tidy -diff` (direct imports must be in the direct block) |
+| `make test` | tests, needs no external dependencies |
+| `make test-integration` | tests against the test database (`make testdb`), variables `TEST_DB_*` |
 | `make fmt` | `gofmt -w .` |
-| `make testdb` | тест-БД в podman, см. раздел «Тест-БД» |
-| `make seed` | загрузка фикстур `testdata/seed/*.sql` в тест-БД |
-| `make seed-gen` | перегенерация фикстур из боевой БД по `testdata/seed/manifest.tsv` |
-| `make dump-schema` | слепок структуры боевой БД в `discovery/schema/` |
-| `make schema` | нормализация слепка в `db/schema/` |
-| `make verify-schema` | проверка структуры тест-БД против боевой |
-| `make sqlc` | построить `db/sqlc` из слепка и перегенерировать `db/gen` |
+| `make testdb` | the test database in podman, see the "Test database" section |
+| `make seed` | loads the fixtures `testdata/seed/*.sql` into the test database |
+| `make seed-gen` | regenerates the fixtures from the production database through `testdata/seed/manifest.tsv` |
+| `make dump-schema` | structure snapshot of the production database into `discovery/schema/` |
+| `make schema` | normalizes the snapshot into `db/schema/` |
+| `make verify-schema` | checks the structure of the test database against production |
+| `make sqlc` | builds `db/sqlc` from the snapshot and regenerates `db/gen` |
 
-## Структура проекта
+## Project layout
 
 ```
-cmd/api/main.go                  wire: флаги -> конфигурация -> база -> httpx
-cmd/api/app.go                   команда urfave/cli, подключение пула, allowlist публичных
-                                 маршрутов и остановка по сигналу
-internal/config/                 флаги + .env + переменные окружения, валидация, DSN
-                                 (http.go, db.go, auth.go), канонические имена схем
-internal/catalog/                enum-словари: расы и фракции, классы, пол, локали, gmlevel,
-                                 expansion, типы ботов, арена-брекеты, скилл-лайны и ветки
-                                 талантов, слоты экипировки и типы инвентаря, качество и
-                                 подклассы предметов, характеристики, школы урона, цвета
-                                 сокетов (часть собрана из aowow-справочников)
-internal/catalogapi/             HTTP-слой словарей: /api/v1/catalog/{races,classes,genders,
-                                 equipment-slots,inventory-types}
-internal/platform/db/            пул MySQL, ping, проверка наличия пяти схем
-internal/platform/httpx/         движок gin, access-лог в slog, /healthz, /readyz,
-                                 envelope {"data","meta"}, пагинация/сортировка/локаль,
-                                 ошибки RFC 9457, остановка сервера
-internal/characters/             GET /api/v1/characters и карточка: handler -> service -> repository
-internal/equipment/              GET /api/v1/characters/{id}/equipment и by-name: тот же слой,
-                                 один joined-запрос, словарь слотов и подписей предмета
-internal/talents/                GET /api/v1/characters/{id}/talents и by-name: выученные
-                                 таланты по сборкам (области specMask), та же пара запросов
-internal/talenttrees/            GET /api/v1/catalog/talent-trees (читает aowow-справочник,
-                                 это не словарь; фильтр ?class=)
+cmd/api/main.go                  wire: flags -> configuration -> database -> httpx
+cmd/api/app.go                   the urfave/cli command, pool connection, the allowlist of public
+                                 routes, shutdown on a signal
+internal/config/                 flags + .env + environment variables, validation, DSN
+                                 (http.go, db.go, auth.go), canonical schema names
+internal/catalog/                enum dictionaries: races and factions, classes, gender, locales,
+                                 gmlevel, expansion, bot types, arena brackets, skill lines and
+                                 talent trees, equipment slots and inventory types, item quality
+                                 and subclasses, stats, damage schools, socket colors (part of
+                                 them is built from the aowow reference)
+internal/catalogapi/             HTTP layer of the dictionaries: /api/v1/catalog/{races,classes,
+                                 genders,equipment-slots,inventory-types}
+internal/platform/db/            MySQL pool, ping, the check that the five schemas exist
+internal/platform/httpx/         the gin engine, the access log in slog, /healthz, /readyz,
+                                 the {"data","meta"} envelope, pagination/sorting/locale,
+                                 RFC 9457 errors, server shutdown
+internal/characters/             GET /api/v1/characters and the card: handler -> service -> repository
+internal/equipment/              GET /api/v1/characters/{id}/equipment and by-name: the same layers,
+                                 one joined query, the dictionary of slots and item signatures
+internal/talents/                GET /api/v1/characters/{id}/talents and by-name: learned talents
+                                 grouped by build (the specMask areas), the same pair of queries
+internal/talenttrees/            GET /api/v1/catalog/talent-trees (reads the aowow reference,
+                                 this is not a dictionary; filter ?class=)
 internal/auth/                   srp6.go token.go repository.go service.go dto.go handler.go
-                                 middleware.go limiter.go: вход, токены, публичные маршруты
-internal/guilds/                 GET /api/v1/catalog/guilds (читает guild, это не словарь)
-db/queries/characters/           SQL для sqlc: список (17 запросов: счётчик и страницы по сорту)
-                                 и карточка (7)
-db/queries/equipment/            снаряжение: надетые предметы по guid и по имени (3)
-db/queries/talents/              выученные таланты по guid и по имени (3)
-db/queries/talenttrees/          дерево талантов из aowow с текстами ранков (1)
-db/queries/auth/                 строки аккаунта, банов и grants для входа и /auth/me (4)
-db/queries/guilds/               список гильдий (1)
-db/gen/                          сгенерированный sqlc-код (characters, equipment, auth,
+                                 middleware.go limiter.go: login, tokens, public routes
+internal/guilds/                 GET /api/v1/catalog/guilds (reads guild, this is not a dictionary)
+db/queries/characters/           SQL for sqlc: the list (17 queries: the counter and the pages per
+                                 sort) and the card (7)
+db/queries/equipment/            equipment: worn items by guid and by name (3)
+db/queries/talents/              learned talents by guid and by name (3)
+db/queries/talenttrees/          the talent tree from aowow with its rank texts (1)
+db/queries/auth/                 the account row, the bans and the grants for login and /auth/me (4)
+db/queries/guilds/               the guild list (1)
+db/gen/                          sqlc generated code (characters, equipment, auth,
                                  guilds, talents, talenttrees)
-db/schema/                       эталонный DDL-слепок боевой БД (5 схем, только таблицы)
-db/sqlc/                         подмножество слепка для парсера sqlc (не в git)
-testdata/init/                   схемы и пользователь acore для свежего тома тест-БД
-testdata/seed/                   фикстуры тест-БД (58 персонажей, 21 гильдия, 919 надетых
-                                 предметов, справочник талантов целиком) + manifest.tsv
-scripts/testdb.sh                podman-контейнер с MySQL 8.4 + загрузка db/schema
-scripts/seed.sh                  загрузка фикстур в тест-БД
-scripts/make-seed.sh             выгрузка фикстур из боевой БД (без секретов и хэшей)
-scripts/gen-sqlc-schema.sh       подмножество db/schema для парсера sqlc (db/sqlc, не в git)
-scripts/{dump,prep,verify}-schema.sh  слепок, нормализация и сверка структуры
-discovery/endpoint/              SQL-доказательства по каждому endpoint-у (структура схем,
-                                 откуда поля, план и стоимость запроса)
-openapi.yaml  docs/api.md        контракт API и его человеческое описание
-examples/curl.sh                 проверка контракта против запущенного API
-sqlc.yaml                        конфигурация sqlc
+db/schema/                       the canonical DDL snapshot of the production database (5 schemas, tables only)
+db/sqlc/                         the subset of the snapshot for the sqlc parser (not in git)
+testdata/init/                   the schemas and the acore user for a fresh test database volume
+testdata/seed/                   the test database fixtures (58 characters, 21 guilds, 919 worn
+                                 items, the complete talent reference) + manifest.tsv
+scripts/testdb.sh                the podman container with MySQL 8.4 + loading db/schema
+scripts/seed.sh                  loading the fixtures into the test database
+scripts/make-seed.sh             exporting the fixtures from the production database (no secrets, no hashes)
+scripts/gen-sqlc-schema.sh       the db/schema subset for the sqlc parser (db/sqlc, not in git)
+scripts/{dump,prep,verify}-schema.sh  snapshot, normalization and structure comparison
+discovery/endpoint/              SQL proofs for every endpoint (schema structure, where the
+                                 fields come from, the plan and the cost of the query)
+openapi.yaml  docs/api.md        the API contract and its human-readable description
+examples/curl.sh                 checking the contract against a running API
+sqlc.yaml                        sqlc configuration
 ```
 
-Словари (`internal/catalog`), первая фича (`internal/characters`), карточка персонажа,
-экипировка (`internal/equipment`), авторизация (`internal/auth`), каталог гильдий
-(`internal/guilds`) и таланты (`internal/talents` вместе со справочником
-`internal/talenttrees`) подключены; конвенции API
-(envelope ответов, RFC 9457 для ошибок, пагинация, локали, allowlist публичных маршрутов)
-закреплены в `AGENTS.md`. Следующие фичи (квесты, арена как отдельный endpoint, individual
-progression) заводятся своим пакетом в `internal/` с теми же слоями.
+The dictionaries (`internal/catalog`), the first feature (`internal/characters`), the character
+card, the equipment (`internal/equipment`), authorization (`internal/auth`), the guild catalog
+(`internal/guilds`) and the talents (`internal/talents` together with the `internal/talenttrees`
+reference) are wired in; the API conventions (the response envelope, RFC 9457 for errors,
+pagination, locales, the allowlist of public routes) are fixed in `AGENTS.md`. The next features
+(quests, arena as its own endpoint, individual progression) get their own package under `internal/`
+with the same layers.
 
-## Тесты
+## Tests
 
 ```sh
 make test               # unit and smoke tests, no external dependencies
 make testdb && make test-integration
 ```
 
-Покрыто: разрешение настроек из `.env`/окружения/флагов (включая `API_DEFAULT_LOCALE`,
-`API_AUTH_*` и `API_TRUSTED_PROXIES`), сборка DSN и обязательные переменные; ответы
-`/healthz` и `/readyz` (в том числе 503 и таймаут проверки); формат ошибок RFC 9457 на 404,
-405 и после паники; envelope `{"data","meta"}`, пагинация, allowlist сортировки и локалей;
-словари `internal/catalog` по измерениям discovery; параметры списка персонажей (диапазоны id,
-три состояния `isBot` и `faction`, набор рас в SQL и в словаре сверяются тестом,
-игнорирование неизвестных параметров), регистронезависимый поиск по
-имени (`?name=`: обрезка, пустой термин как 400, `%` и `_` как обычные символы термина),
-сборка карточки с фиктивной репозиторием и её блоки (арена, ачивки, скиллы, таланты по
-сборкам); JSON-контракт handler-а (отсутствует `guild` у безгильдийных, 400 до обращения к
-базе, 500 без подробностей); авторизация — SRP6 на векторах и на реальных верификаторах
-фикстур, подписи и проверка токенов (чужой ключ, чужой издатель, подмена алгоритма, срок),
-норма попыток входа и `Retry-After`, allowlist публичных маршрутов (в том числе путь с `..`,
-который вылезает из публичного префикса), ответы 401/403/429 маршрута входа.
-Интеграционные тесты `internal/platform/db`, `internal/characters`, `internal/equipment`,
-`internal/auth` и `internal/guilds` проверяют подключение к MySQL 8.4 с пятью схемами, список
-персонажей на сидах тест-БД (58 строк, фильтры, поиск по имени включая экранирование
-джокеров, пагинация, каждый вариант сортировки), карточку целиком, экипировку на сидах
-(набор полей предмета, локализация имён, сокеты с бонусами, сеты, суффиксы и зачарования),
-строки аккаунта и банов и каталог гильдий — без `TEST_DB_HOST` они пропускаются.
+Covered: resolving settings from `.env`/environment/flags (including `API_DEFAULT_LOCALE`,
+`API_AUTH_*` and `API_TRUSTED_PROXIES`), building the DSN and the mandatory variables; the answers
+of `/healthz` and `/readyz` (including 503 and the check timing out); the RFC 9457 error format on
+404, 405 and after a panic; the `{"data","meta"}` envelope, pagination, the allowlists of sorting
+and locales; the dictionaries of `internal/catalog` against the discovery measurements; the
+parameters of the character list (id ranges, the three states of `isBot` and `faction`, the set of
+races in the SQL and in the dictionary are compared by a test, ignoring unknown parameters),
+case-insensitive search by name (`?name=`: trimming, an empty term as 400, `%` and `_` as ordinary
+term characters), building the card with a stub repository and its blocks (arena, achievements,
+skills, talents per build); the JSON contract of the handler (`guild` absent for guildless
+characters, 400 before touching the database, 500 without details); authorization — SRP6 on vectors
+and on the real verifiers of the fixtures, signing and verifying tokens (another key, another
+issuer, algorithm substitution, lifetime), the login rate limit and `Retry-After`, the allowlist of
+public routes (including a path with `..` that escapes the public prefix), the 401/403/429 answers
+of the login route. The integration tests of `internal/platform/db`, `internal/characters`,
+`internal/equipment`, `internal/auth` and `internal/guilds` check the connection to MySQL 8.4 with
+five schemas, the character list on the fixtures of the test database (58 rows, the filters, search
+by name including the escaping of wildcards, pagination, every sorting variant), the whole card, the
+equipment on the fixtures (the set of item fields, name localization, sockets with their bonuses,
+sets, suffixes and enchantments), the account and ban rows and the guild catalog — without
+`TEST_DB_HOST` they are skipped.
 
-## Лицензия
+## License
 
-GPL-2.0-or-later, полный текст — `LICENSE`. Copyright (C) 2026 Denis Zhdanov.
+GPL-2.0-or-later, the full text is in `LICENSE`. Copyright (C) 2026 Denis Zhdanov.
 
-Лицензия выбрана по материалу, а не по желанию:
+The license follows from the material rather than from a preference:
 
-- `db/schema/*.sql` — нормализованный слепок структуры баз AzerothCore (`acore_auth`,
-  `acore_characters`, `acore_playerbots`, `acore_world`), а они распространяются под GPL-2.0;
-  `testdata/seed/*.sql` — выгрузка строк из этих же схем и из справочной `aowow`;
-- `db/gen/` — Go-код, который `make sqlc` генерирует из этого слепка;
-- весь остальной код, `openapi.yaml` и документация написаны под работу с этим материалом,
-  поэтому проект целиком живёт под одной лицензией, а не под двумя.
+- `db/schema/*.sql` is a normalized structure snapshot of the AzerothCore databases (`acore_auth`,
+  `acore_characters`, `acore_playerbots`, `acore_world`), and they are distributed under GPL-2.0;
+  `testdata/seed/*.sql` exports rows of those same schemas and of the `aowow` reference;
+- `db/gen/` is the Go code that `make sqlc` generates from that snapshot;
+- all the remaining code, `openapi.yaml` and the documentation were written to work with this
+  material, so the project as a whole lives under one license rather than two.
 
-Материалы Blizzard Entertainment этой лицензией не лицензируются: имена и описания предметов,
-спеллов и талантов, иконки и остальные игровые данные (`item_template_locale`, таблицы `aowow`
-и `dbc_*`) принадлежат Blizzard. Репозиторий описывает инструмент поверх собственной базы
-приватного сервера, и разворачивает её тот, кто имеет на это право. К проекту Blizzard
-Entertainment и команда AzerothCore отношения не имеют.
+The materials of Blizzard Entertainment are not covered by this license: item, spell and talent
+names and descriptions, icons and the rest of the game data (`item_template_locale`, the `aowow`
+and `dbc_*` tables) belong to Blizzard. The repository describes a tool over the database of a
+private server that whoever deploys it is entitled to run. Neither Blizzard Entertainment nor the
+AzerothCore team has any connection to this project.

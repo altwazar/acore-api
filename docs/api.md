@@ -1,62 +1,64 @@
-# API acore-api
+# acore-api API reference
 
-Краткое описание маршрутов и их параметров. Формальный контракт — `openapi.yaml`,
-проверка против запущенного сервиса — `examples/curl.sh`. Общие правила закреплены
-в `AGENTS.md`.
+A short description of the routes and their parameters. The formal contract is
+`openapi.yaml`; checking it against a running service is `examples/curl.sh`. The general
+rules are fixed in `AGENTS.md`.
 
-## Общие правила
+## General rules
 
-- Успешный ответ — `{"data": ..., "meta": {...}}`; у одиночных объектов `meta` нет.
-- Ошибки — RFC 9457, `application/problem+json`: `type`, `title`, `status`, `detail`
-  (объяснение по-английски, это текст контракта), `instance` (запрошенный путь). 404 на
-  неизвестный путь и 405 на неверный метод — в том же формате.
-- Пагинация: `?page=` с 1, `?perPage=` от 1 до 100 (по умолчанию 50). Потолок — ошибка,
-  а не молчаливое ограничение. Всего строк выборки — `meta.total`.
-- Ключи JSON и параметры — lowerCamelCase. Даты — RFC3339 UTC (в списке персонажей дат нет,
-  карточка отдаёт `creationDate` и `lastSeenAt`).
-- Локаль: `?locale=`, allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`,
-  молчание параметра — `API_DEFAULT_LOCALE`. Ответ echoes в `meta.locale`. Текст и его
-  локализация берутся из своего источника: для текстов `acore_*` — базовые колонки (enUS)
-  и таблицы `*_locale`, для текстов `aowow` — его loc-колонки `*_loc{0,2,3,4,6,8}`
-  (enUS, frFR, deDE, zhCN, esES, ruRU) с фолбэком на `loc0`; колонок koKR/esMX/zhTW в
-  `aowow` нет, они читают `loc0` (`discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`).
-  В списке персонажей и в карточке локализуемых полей нет: имена рас, классов, навыков и
-  веток талантов — словари Go, у них одна варианта; имена предметов в экипировке
-  локалируются `item_template_locale`; loc-колонки `aowow` на этом сервере пусты, поэтому
-  справочные тексты (`aowow`) отвечаются на enUS при любой локали.
-- Полей, которых нет в базе, в ответе нет вовсе: дата сдачи квестов, история боёв арены,
-  банк гильдии, трансмог, рейдовые логи, вставленные в сокеты камни, пресеты экипировки.
-  Это же правило к блокам карточки — `guild` у персонажа
-  без гильдии отсутствует, а не `null`.
-- Неизвестные query-параметры игнорируются; известные, но недопустимые — 400.
-- Кроме служебных маршрутов, справочников и входа, все маршруты требуют
-  `Authorization: Bearer <token>` — см. «Авторизацию» ниже.
+- A successful response is `{"data": ..., "meta": {...}}`; single objects have no `meta`.
+- Errors are RFC 9457, `application/problem+json`: `type`, `title`, `status`, `detail`
+  (the explanation is in English, this is contract text), `instance` (the requested path).
+  404 for an unknown path and 405 for a wrong method use the same format.
+- Pagination: `?page=` starts at 1, `?perPage=` from 1 to 100 (50 by default). Going over
+  the ceiling is an error, not a silent clamp. The total number of rows in the result set
+  is `meta.total`.
+- JSON keys and parameters are lowerCamelCase. Dates are RFC3339 UTC (the character list
+  has no dates, the character card returns `creationDate` and `lastSeenAt`).
+- Locale: `?locale=`, allowlist `enUS deDE esES esMX frFR koKR ruRU zhCN zhTW`,
+  an omitted parameter defaults to `API_DEFAULT_LOCALE`. The response echoes it in
+  `meta.locale`. Text and its localization are taken from their own source: for `acore_*`
+  text the base columns (enUS) and the `*_locale` tables, for `aowow` text its loc columns
+  `*_loc{0,2,3,4,6,8}` (enUS, frFR, deDE, zhCN, esES, ruRU) with a fallback to `loc0`; the
+  koKR/esMX/zhTW columns do not exist in `aowow`, they read `loc0` (`discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`).
+  The character list and the character card have no localizable fields: race, class, skill
+  and talent tree names are Go dictionaries with a single variant; item names in the
+  equipment are localized by `item_template_locale`; the `aowow` loc columns are empty on
+  this server, so reference text (`aowow`) is answered in enUS for any locale.
+- Fields that the database does not have are absent from the response entirely: quest
+  completion dates, arena battle history, the guild bank, transmog, raid logs, gems inserted
+  into sockets, equipment presets. The same rule applies to the blocks of the character
+  card — `guild` is absent for a character without a guild, not `null`.
+- Unknown query parameters are ignored; known but invalid ones give 400.
+- Apart from the service routes, the catalogs and login, every route requires
+  `Authorization: Bearer <token>` — see "Authorization" below.
 
-## Авторизация
+## Authorization
 
-Токен выдаёт `POST /api/v1/auth/token` по логину и паролю игрового аккаунта из
-`acore_auth`. Паролей в базе нет: у строки аккаунта есть SRP6-пара — `salt` и
-`verifier = g^x mod N`, где `x = H(salt | H(ИМЯ | ":" | ПАРОЛЬ))`, H — SHA1. Вход проверяется
-пересчётом верификатора по имени, паролю и соли строки — это ровно то, что делает authserver
-при регистрации (`internal/auth/srp6.go`, разбор — `discovery/endpoint/api/v1/auth/README.md`).
-Имя и пароль при этом не различают регистр: сервер создаёт хеш от заглавных букв обеих половин.
+A token is issued by `POST /api/v1/auth/token` from the login and password of a game account
+from `acore_auth`. There are no passwords in the database: an account row has an SRP6 pair —
+`salt` and `verifier = g^x mod N`, where `x = H(salt | H(NAME | ":" | PASSWORD))` and H is
+SHA1. Login is checked by recomputing the verifier from the row's name, password and salt —
+this is exactly what authserver does at registration (`internal/auth/srp6.go`, the breakdown
+is in `discovery/endpoint/api/v1/auth/README.md`). Name and password are case-insensitive in
+the process: the server builds the hash from the uppercase form of both halves.
 
-Открытые маршруты — allowlist, новый эндпоинт закрыт, пока его не назовут в том же месте,
-где он появляется (`cmd/api/app.go`, `publicRoutes()`):
+Open routes are an allowlist, a new endpoint is closed until it is named in the same place
+where it appears (`cmd/api/app.go`, `publicRoutes()`):
 
-| маршрут | почему открыт |
+| route | why it is open |
 | --- | --- |
-| `GET /healthz`, `GET /readyz` | пробы процесса, их вызывает оркестратор |
-| `GET /api/v1/catalog/*` | словари рас, классов, пола, слотов экипировки и типов инвентаря, список гильдий |
-| `POST /api/v1/auth/token` | вход; он и выдаёт токен |
+| `GET /healthz`, `GET /readyz` | process probes, the orchestrator calls them |
+| `GET /api/v1/catalog/*` | dictionaries of races, classes, gender, equipment slots and inventory types, the guild list |
+| `POST /api/v1/auth/token` | login; it is also what issues the token |
 
-Непринятый запрос отвечает 401 в problem+json и заголовком `WWW-Authenticate` — схема плюс
-`error`, как в RFC 7235: `error="invalid_request"`, когда токена нет (или прислана другая схема),
-`error="invalid_token"`, когда токен прислан, но не принят (просрочен, чужая подпись, чужой
-издатель, аккаунт удалён). Маршрут входа отвечает своим `error="invalid_request"` — там
-непройденная пара имя/пароль, а не токен.
-`API_AUTH_ENABLED=false` выключает авторизацию целиком — так запускают API локально и так его
-проверяют тесты контракта.
+An unaccepted request answers 401 in problem+json plus a `WWW-Authenticate` header — the
+scheme plus an `error`, as in RFC 7235: `error="invalid_request"` when there is no token (or
+a different scheme was sent), `error="invalid_token"` when a token was sent but is not
+accepted (expired, foreign signature, foreign issuer, account deleted). The login route
+answers with its own `error="invalid_request"` — there it is a name/password pair that did
+not pass, not a token. `API_AUTH_ENABLED=false` turns authorization off entirely — that is
+how the API is run locally and how its contract tests check it.
 
 ### `POST /api/v1/auth/token`
 
@@ -76,127 +78,129 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
                      "expansionName":"WrathOfTheLichKing"}}}
 ```
 
-- `400` — тело не JSON, или `username`/`password` пустые, или имя длиннее 32 символов
-  (`account.username`);
-- `401` `Invalid username or password` — одна формулировка на неизвестное имя и на неверный
-  пароль, и SRP6 считается в обоих случаях, так что ответ нельзя различить ни по тексту,
-  ни по времени;
-- `403` — аккаунт заблокирован (`account.locked`), забанен (`account_banned`), забанен адрес
-  (`ip_banned`) или это бот-аккаунт (`username LIKE 'rndbot%'`);
-- `429` — превышена норма попыток входа, `Retry-After` говорит, сколько секунд осталось;
-- `500` — база не ответила; это не «неверный пароль».
+- `400` — the body is not JSON, or `username`/`password` are empty, or the name is longer
+  than 32 characters (`account.username`);
+- `401` `Invalid username or password` — one wording for both an unknown name and a wrong
+  password, and SRP6 is computed in both cases, so the answer cannot be told apart either by
+  text or by timing;
+- `403` — the account is locked (`account.locked`), banned (`account_banned`), the address is
+  banned (`ip_banned`) or it is a bot account (`username LIKE 'rndbot%'`);
+- `429` — the login rate limit is exceeded, `Retry-After` says how many seconds are left;
+- `500` — the database did not answer; this is not "wrong password".
 
-Порядок проверок: бан адреса → пароль → блокировка → бот → бан аккаунта. Ответы про
-блокировку и бан звучат только после верного пароля, чтобы перебор списка имён без паролей
-ничего не узнавал.
+The order of checks: address ban → password → lock → bot → account ban. The answers about
+locking and banning are only given after a correct password, so that enumerating the list of
+names without passwords learns nothing.
 
 ### `GET /api/v1/auth/me`
 
-Карточка аккаунта, названного токеном (`data` = тот же блок `account`, но прочитанный
-целиком: у входа нет `joinDate`, `lastLoginDate` и `timePlayedSeconds`). Строка читается
-заново, поэтому изменённые `gmlevel` и локаль видны без нового входа. Если аккаунт удалили,
-подпись токена всё ещё верна, но ответ — 401: нужен новый вход.
+The account card named by the token (`data` = the same `account` block, but read in full:
+login does not include `joinDate`, `lastLoginDate` and `timePlayedSeconds`). The row is read
+anew, so changed `gmlevel` and locale are visible without a new login. If the account was
+deleted, the token signature is still valid, but the answer is 401: a new login is needed.
 
-### Токен
+### The token
 
-HS256 JWT на ключе `API_AUTH_SECRET`; внутри `sub` (id аккаунта), `username`, `gmlevel`,
-`isBot`, `iss`, `iat`/`nbf`/`exp`. Проверяются подпись, алгоритм (только `HS256`), издатель и
-срок. Сессий сервер не хранит: отозвать токен раньше `expiresAt` нельзя, поэтому срок короткий
-(`API_AUTH_TOKEN_TTL`, по умолчанию 1 час). Уровень доступа в токене есть, но на доступ к
-маршрутам пока не влияет — разделения эндпоинтов по `gmlevel` ещё нет.
+An HS256 JWT signed with the key `API_AUTH_SECRET`; inside are `sub` (the account id),
+`username`, `gmlevel`, `isBot`, `iss`, `iat`/`nbf`/`exp`. The signature, the algorithm (only
+`HS256`), the issuer and the lifetime are all checked. The server keeps no sessions: a token
+cannot be revoked before `expiresAt`, so the lifetime is short (`API_AUTH_TOKEN_TTL`, 1 hour
+by default). The access level is present in the token, but so far it does not affect access to
+routes — endpoints are not yet separated by `gmlevel`.
 
-Норму попыток входа API считает сам в памяти своего процесса (счётчики на адрес клиента и на
-имя аккаунта): `account.failed_logins` и автоблокировку пишет authserver, а пользователь базы
-имеет только `SELECT`. С двумя экземплярами API за балансировщиком нужен общий счётчик
-(у `limiter` есть redis-драйвер).
+The API counts the login rate itself, in the memory of its own process (counters per client
+address and per account name): `account.failed_logins` and automatic locking are written by
+authserver, while the database user has `SELECT` only. With two API instances behind a load
+balancer a shared counter is needed (`limiter` has a redis driver).
 
-### Настройки
+### Settings
 
-| переменная | смысл |
+| variable | meaning |
 | --- | --- |
-| `API_AUTH_ENABLED` | `false` — API открыт (по умолчанию `true`) |
-| `API_AUTH_SECRET` | ключ подписи, не короче 32 байт; только окружение или `.env`, флага нет |
-| `API_AUTH_TOKEN_TTL` | срок токена, от 1 минуты до 24 часов (по умолчанию `1h`) |
-| `API_AUTH_ISSUER` | издатель в `iss` и требование при проверке (по умолчанию `acore-api`) |
-| `API_AUTH_REALM_ID` | реал, чей grant `account_access` учитываем; `-1` = все реали |
-| `API_AUTH_LOGIN_RATE` | норма входа «лимит-период» (по умолчанию `10-M`) |
-| `API_TRUSTED_PROXIES` | адреса/сети, чьему `X-Forwarded-For` верим; по умолчанию пусто — верим адресу соединения |
+| `API_AUTH_ENABLED` | `false` — the API is open (`true` by default) |
+| `API_AUTH_SECRET` | the signing key, no shorter than 32 bytes; environment or `.env` only, there is no flag |
+| `API_AUTH_TOKEN_TTL` | the token lifetime, from 1 minute to 24 hours (`1h` by default) |
+| `API_AUTH_ISSUER` | the issuer in `iss` and the requirement when validating (`acore-api` by default) |
+| `API_AUTH_REALM_ID` | the realm whose `account_access` grant is considered; `-1` = all realms |
+| `API_AUTH_LOGIN_RATE` | the login rate as "limit-period" (`10-M` by default) |
+| `API_TRUSTED_PROXIES` | addresses/networks whose `X-Forwarded-For` we trust; empty by default — we trust the connection address |
 
 
-## Служебные маршруты
+## Service routes
 
-| маршрут | смысл |
+| route | meaning |
 | --- | --- |
-| `GET /healthz` | процесс жив; база не проверяется. `{"status":"ok"}` |
-| `GET /readyz` | процесс готов; каждый запрос делает `PING` базе. `{"status":"ok","db":{"ok":true,"latencyMs":1}}`, при отказе базы — 503 в problem+json |
+| `GET /healthz` | the process is alive; the database is not checked. `{"status":"ok"}` |
+| `GET /readyz` | the process is ready; every request does a `PING` to the database. `{"status":"ok","db":{"ok":true,"latencyMs":1}}`, on database failure — 503 in problem+json |
 
 ## `GET /api/v1/characters`
 
-Список персонажей. Карточка:
+The character list. The card:
 
-| поле | тип | откуда |
+| field | type | source |
 | --- | --- | --- |
 | `id` | int | `characters.guid` |
 | `name` | string | `characters.name` |
 | `level` | int | `characters.level` |
-| `gender` / `genderName` | int / string | `characters.gender` + словарь (0 `Male`, 1 `Female`) |
-| `race` / `raceName` | int / string | `characters.race` + словарь (`Human`, `Orc`, ...) |
-| `faction` | string | выводится из расы: `Alliance` или `Horde`, колонки в базе нет |
-| `class` / `className` | int / string | `characters.class` + словарь (`Warrior`, `DeathKnight`, ...) |
+| `gender` / `genderName` | int / string | `characters.gender` + dictionary (0 `Male`, 1 `Female`) |
+| `race` / `raceName` | int / string | `characters.race` + dictionary (`Human`, `Orc`, ...) |
+| `faction` | string | derived from the race: `Alliance` or `Horde`, there is no such column in the database |
+| `class` / `className` | int / string | `characters.class` + dictionary (`Warrior`, `DeathKnight`, ...) |
 | `isBot` | bool | `acore_auth.account.username LIKE 'rndbot%'` |
-| `guild` | объект `{id, name}` | `guild_member` → `guild`; отсутствует у безгильдийных |
+| `guild` | object `{id, name}` | `guild_member` → `guild`; absent for those without a guild |
 
-### Параметры
+### Parameters
 
-| параметр | значения | умолчание | ошибка |
+| parameter | values | default | error |
 | --- | --- | --- | --- |
-| `page` | целое ≥ 1 | 1 | 400 |
-| `perPage` | целое 1..100 | 50 | 400 |
+| `page` | integer ≥ 1 | 1 | 400 |
+| `perPage` | integer 1..100 | 50 | 400 |
 | `sort` | `id`, `name`, `level`, `gender`, `race`, `class`, `isBot`, `guildName` | `id` | 400 |
 | `order` | `asc`, `desc` | `asc` | 400 |
-| `locale` | allowlist локалей | `API_DEFAULT_LOCALE` | 400 |
-| `race` | 1..21 | — | вне диапазона 400; в диапазоне без персонажей (9, 12..21) — пустой список |
-| `class` | 1..11 | — | вне диапазона 400; 10 не используется — пустой список |
-| `gender` | 0 или 1 | — | иначе 400 |
-| `faction` | `all`, `Alliance`, `Horde` (регистр точный, как в поле `faction` ответа) | `all` | иначе 400; комбинация без строк (`faction=Horde&race=4`) и NPC-расы — пустой список |
-| `guildId` | целое > 0 | — | иначе 400; несуществующая гильдия — пустой список |
-| `guildName` | непустая строка, подстрока имени гильдии, регистронезависимо и безразлично к ударениям; `%`, `_` и `\` — часть термина | — | пустая/пробелы — 400; нет совпадений (в том числе термин длиннее 24 символов) — пустой список |
-| `name` | непустая строка, подстрока имени, регистронезависимо; `%`, `_` и `\` — часть термина | — | пустая/пробелы — 400; нет совпадений (в том числе термин длиннее 12 символов) — пустой список |
-| `isBot` | `all`, `true`, `false` | `all` | иначе 400 |
+| `locale` | the locale allowlist | `API_DEFAULT_LOCALE` | 400 |
+| `race` | 1..21 | — | outside the range 400; inside the range with no characters (9, 12..21) — an empty list |
+| `class` | 1..11 | — | outside the range 400; 10 is not used — an empty list |
+| `gender` | 0 or 1 | — | anything else 400 |
+| `faction` | `all`, `Alliance`, `Horde` (exact case, as in the `faction` field of the response) | `all` | anything else 400; a combination with no rows (`faction=Horde&race=4`) and NPC races — an empty list |
+| `guildId` | integer > 0 | — | anything else 400; a nonexistent guild — an empty list |
+| `guildName` | a non-empty string, a substring of the guild name, case-insensitive and accent-insensitive; `%`, `_` and `\` are part of the term | — | empty/whitespace — 400; no matches (including a term longer than 24 characters) — an empty list |
+| `name` | a non-empty string, a substring of the name, case-insensitive; `%`, `_` and `\` are part of the term | — | empty/whitespace — 400; no matches (including a term longer than 12 characters) — an empty list |
+| `isBot` | `all`, `true`, `false` | `all` | anything else 400 |
 
-Сортировка: вторичный ключ — `id` в том же направлении, страницы стабильны. По
-`guildName` безгильдийные идут первыми при `asc` и последними при `desc` (порядок NULL
-в MySQL). По `faction` сортировки нет — это производное поле.
+Sorting: the secondary key is `id` in the same direction, pages are stable. With
+`guildName` those without a guild come first under `asc` and last under `desc` (the MySQL
+NULL ordering). There is no sorting by `faction` — it is a derived field.
 
-`faction` — фильтр по тому же производному полю, что поле `faction` карточки: это набор рас
-(Alliance — 1, 3, 4, 7, 11; Horde — 2, 5, 6, 8, 10), значения регистра-точные, как в ответе.
-NPC-расы (9, 12..21) не принадлежат ни одной фракции, поэтому `faction=` их не отдаёт никогда,
-только `race=`. С `race` фильтр складывается как обычное пересечение: `faction=Horde&race=4` —
-пустой список, а не 400, та же логика, что `race=9`.
+`faction` filters on the same derived field as the `faction` field of the card: it is a set of
+races (Alliance — 1, 3, 4, 7, 11; Horde — 2, 5, 6, 8, 10), the values are case-exact, as in the
+response. NPC races (9, 12..21) belong to no faction, so `faction=` never returns them,
+`race=` only. Combined with `race` the filter composes as an ordinary intersection:
+`faction=Horde&race=4` — an empty list, not 400, the same logic as `race=9`.
 
-`name` и `guildName` устроены одинаково: подстрока (`%термин%`), спецсимволы LIKE из ввода
-пользователя экранируются (`?name=%` и `?guildName=%` ищут символ `%`, а не «все строки»), к
-нижнему регистру приводятся обе стороны `LIKE`, так что `?name=adn`, `?name=ADN` и `?name=AdN`
-дают одну и ту же выборку. Разными остаются колонки, и различие их коллаций видно наружу:
-`characters.name` — `utf8mb4_bin` (`varchar(12)`), `guild.name` — `utf8mb4_unicode_ci`
-(`varchar(24)`). Поиск по имени персонажа потому чувствителен к написанию: `LOWER` складывает
-регистр (`É` и `é` — одно написание), но `é` не приравнивается к `e`, и имя в поиске надо
-писать так, как оно хранится. Поиск по гильдии, наоборот, нечувствителен и к регистру, и к
-ударениям: `cafe` находит гильдию `Café`, а `?guildName=dyn`, `?guildName=DYN` и
-`?guildName=Dyn` дают одну выборку и без `LOWER` — он оставлен, чтобы оба поисковых предиката
-были одинаковыми и результат не зависел от того, в какую коллацию разрешится сравнение.
-Термин длиннее своей колонки (13 символов для имени, 25 для гильдии) совпасть не может — это
-пустой список.
+`name` and `guildName` are built the same way: a substring (`%term%`), LIKE special characters
+from user input are escaped (`?name=%` and `?guildName=%` look for the `%` character, not for
+"all rows"), both sides of `LIKE` are lowercased, so `?name=adn`, `?name=ADN` and `?name=AdN`
+give the same result set. What differs are the columns, and the difference in their collations
+is visible from the outside: `characters.name` is `utf8mb4_bin` (`varchar(12)`), `guild.name`
+is `utf8mb4_unicode_ci` (`varchar(24)`). Searching by character name is therefore sensitive to
+spelling: `LOWER` folds case (`É` and `é` are one spelling), but `é` is not equated with `e`,
+and a name must be written in the search exactly as it is stored. Searching by guild is, on the
+contrary, insensitive both to case and to accents: `cafe` finds the guild `Café`, and
+`?guildName=dyn`, `?guildName=DYN` and `?guildName=Dyn` give one result set even without
+`LOWER` — it is kept so that both search predicates are identical and the result does not
+depend on which collation the comparison resolves to. A term longer than its column
+(13 characters for a name, 25 for a guild) cannot match — that is an empty list.
 
-Совпадение подстрочное, индекс `idx_name` при ведущем `%` не используется; на объёме приватки
-поиск по именам — scan, ускорение — отдельная задача. По гильдии скана ростера нет: план читает
-`guild` (индекса на `guild.name` тоже нет, но таблица маленькая) и спускается через
-`guildid_key`. Подстрока находит и лишнее — `?guildName=of` это восемь гильдий сразу; если нужна
-ровно одна, для этого `?guildId=`, а персонажи без гильдии через `?guildName=` не находятся никогда
-(у них `g.name` — `NULL`). `meta.total` описывает ровно ту же отфильтрованную выборку, что и
-страница, фильтры комбинируются как обычно (`?name=ke&guildName=restless&isBot=false`).
+The match is by substring, the `idx_name` index is not used with a leading `%`; at the volume
+of a private server searching by names is a scan, speeding it up is a separate task. There is
+no roster scan for guilds: the plan reads `guild` (there is no index on `guild.name` either, but
+the table is small) and descends through `guildid_key`. A substring also finds too much —
+`?guildName=of` is eight guilds at once; if exactly one is wanted, that is what `?guildId=` is
+for, and characters without a guild are never found through `?guildName=` (their `g.name` is
+`NULL`). `meta.total` describes exactly the same filtered result set as the page, filters
+combine as usual (`?name=ke&guildName=restless&isBot=false`).
 
-### Примеры
+### Examples
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/characters'
@@ -210,15 +214,15 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildId=21&sort=guildName'
 curl 'http://127.0.0.1:8080/api/v1/characters?name=ke&sort=name'
 curl 'http://127.0.0.1:8080/api/v1/characters?name=ADNIN'
 curl 'http://127.0.0.1:8080/api/v1/characters?name=a&isBot=false&perPage=10'
-# одна строка поиска по гильдии находит несколько гильдий и их персонажей
+# one guild search line finds several guilds and their characters
 curl 'http://127.0.0.1:8080/api/v1/characters?guildName=dyn&sort=guildName'
 curl 'http://127.0.0.1:8080/api/v1/characters?guildName=restless&name=ke'
-# %25 — это символ "%": он ищется как обычный символ, поэтому список пустой
+# %25 is the "%" character: it is searched as an ordinary character, so the list is empty
 curl 'http://127.0.0.1:8080/api/v1/characters?name=%25'
 curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%25'
 ```
 
-Ответ (сокращённо):
+The response (abbreviated):
 
 ```json
 {
@@ -242,7 +246,7 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%25'
 }
 ```
 
-Ошибка:
+An error:
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/characters?race=99'
@@ -258,7 +262,7 @@ curl 'http://127.0.0.1:8080/api/v1/characters?race=99'
 }
 ```
 
-Пустой поисковый термин (`?name=`, как и `?guildName=`) — та же форма ошибки, `%20` это пробел:
+An empty search term (`?name=`, as with `?guildName=`) gives the same error form, `%20` is a space:
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%20'
@@ -274,82 +278,85 @@ curl 'http://127.0.0.1:8080/api/v1/characters?guildName=%20'
 }
 ```
 
-## `GET /api/v1/characters/{id}` и `GET /api/v1/characters/by-name/{name}`
+## `GET /api/v1/characters/{id}` and `GET /api/v1/characters/by-name/{name}`
 
-Карточка персонажа: то, что уже есть в списке, плюс внешность, время, экономика, счётчики
-PvP, сводка ачивок, гильдия с рангом, команды и рейтинги арены, навыки и таланты по сборкам
-и веткам. Ответ — объект без `meta`: у единственной строки нет ни страницы, ни сортировки.
+The character card: what the list already has, plus appearance, time, economy, PvP counters,
+the achievements summary, the guild with a rank, arena teams and ratings, skills and talents
+by build and by tree. The response is an object without `meta`: a single row has neither a
+page nor a sort.
 
-Семь отдельных запросов вместо одного joined-запроса — план и разбор в
-`discovery/endpoint/api/v1/characters/07-card.sql`: у блоков своя кардинальность
-(один-ко-многим), joined-запрос размножил бы строки базы и заставил бы считать `COUNT(DISTINCT)`
-на группе, которая не обязана быть непустой. Имена и ярлыки (`raceName`, `categoryName`,
-`bracket`, `treeName`, `rankName`, `botTypeName`) даёт код из `internal/catalog`, из справочника
-`aowow` читаются только числа — вес ачивок, номер ветки и цена таланта в очках. Словарь
-`aowow` — единственный пригодный каталог ачивок на этом сервере:
-`acore_world.achievement_criteria_*` пусты, а `aowow_achievement` в неё не перенесены
-(`08-dictionaries.sql`, 4).
+Seven separate queries instead of one joined query — the plan and the breakdown are in
+`discovery/endpoint/api/v1/characters/07-card.sql`: the blocks have their own cardinality
+(one-to-many), a joined query would multiply the database rows and force it to compute
+`COUNT(DISTINCT)` over a group that is not required to be non-empty. Names and labels
+(`raceName`, `categoryName`, `bracket`, `treeName`, `rankName`, `botTypeName`) are given by the
+code in `internal/catalog`, only numbers are read from the `aowow` reference — the achievement
+weight, the tree number and the talent price in points. The `aowow` dictionary is the only
+usable achievements catalog on this server: `acore_world.achievement_criteria_*` are empty, and
+`aowow_achievement` has not been migrated into them (`08-dictionaries.sql`, 4).
 
-Таланты — `talents.specs[]`: сборка, сумма потраченных в ней очков и ветки, в которые эти
-очки потрачены. `spec` — бит поля `character_talent.specMask`: 1 у первой сборки, 2 у второй.
-Имен у сборок сервер не хранит, а `character_action` нумерует их от 0, поэтому бит и отдаётся.
-Очки — сумма `aowow_talents.rank` строк персонажа, разложенная по битам `specMask`, а не по
-его значению: `character_talent` хранит заклинание один раз на персонажа
-(`PRIMARY KEY (guid, spell)`), а `specMask` — это множество сборок, где оно изучено, так что
-значение 3 означает «в обеих сборках», а не третью
-(`discovery/endpoint/api/v1/characters/10-talent-points.sql`).
-Ветка, в которой сборка не потратила ни очка, из списка убрана, как и сборка без деревьев;
-непотраченные очки не отдаются — у всей этой базы одна сборка, и делить остаток между двумя
-не по чему. В примере выше вторая сборка Keles (и вся его ветка Holy) синтезирована сидами:
-на боевой базе `specMask` везде 1. У 346 Zanlatha сборки одна — `{spec: 1, points: 71}` с
-`Frost 53` и `Unholy 18`; ветка `Blood` отсутствует, потому что очков в ней нет.
+Talents are `talents.specs[]`: a build, the total number of points spent in it and the trees
+those points were spent in. `spec` is a bit of the `character_talent.specMask` field: 1 for the
+first build, 2 for the second. The server stores no names for builds, and `character_action`
+numbers them from 0, which is why the bit is what is returned. The points are the sum of
+`aowow_talents.rank` over the character's rows, split by the bits of `specMask` rather than by
+its value: `character_talent` stores a spell once per character (`PRIMARY KEY (guid, spell)`),
+and `specMask` is the set of builds where it is learned, so the value 3 means "in both builds",
+not a third one (`discovery/endpoint/api/v1/characters/10-talent-points.sql`).
+A tree in which a build spent not one point is dropped from the list, as is a build without
+trees; unspent points are not returned — the whole of this database has one build, and there is
+nothing to divide the remainder between. In the example above, Keles's second build (and his
+whole Holy tree) is synthesized by the fixtures: in the production database `specMask` is 1
+everywhere. 346 Zanlatha has one build — `{spec: 1, points: 71}` with `Frost 53` and
+`Unholy 18`; the `Blood` tree is absent because it has no points in it.
 
-Про сами сборки карточка говорит двумя полями верхнего уровня, а не внутри `talents`:
-`hasSecondBuild` — `characters.talentGroupsCount > 1`, открыта ли вторая сборка (есть у
-каждого персонажа, `false` — тоже ответ), и `activeSpec` — сборка, в которой персонаж стоит
-(`characters.activeTalentGroup + 1`, та же нумерация битом, что `specs[].spec`). Поля не
-внутри блока: колонки `characters` есть и у того, кто не изучил ни одного таланта, а блок
-`talents` у такого персонажа отсутствует. `activeSpec` отсутствует, когда второй сборки нет:
-на этой базе у всех 2507 персонажей `talentGroupsCount = 1` и `activeTalentGroup = 0`, то есть
-поле было бы константой сервера, а не свойством персонажа
-(`discovery/endpoint/api/v1/characters/11-active-spec.sql`). Вторая сборка может быть открыта
-и не содержать очков — тогда `activeSpec` называет сборку, которой нет в `specs`. Переключение
-сборок строки не перемаркировывает: `specMask` — множество, поэтому идентификатор сборки
-устойчив и «меняются ли сборки местами» — нет.
+About the builds themselves the card speaks through two top-level fields, not inside `talents`:
+`hasSecondBuild` — `characters.talentGroupsCount > 1`, whether the second build is open (present
+for every character, `false` is also an answer), and `activeSpec` — the build the character is
+standing in (`characters.activeTalentGroup + 1`, the same bit numbering as `specs[].spec`). The
+fields are not inside the block: the `characters` columns exist even for one who has learned not
+a single talent, while such a character has no `talents` block. `activeSpec` is absent when there
+is no second build: in this database all 2507 characters have `talentGroupsCount = 1` and
+`activeTalentGroup = 0`, so the field would be a server constant rather than a property of the
+character (`discovery/endpoint/api/v1/characters/11-active-spec.sql`). The second build can be
+open and contain no points — then `activeSpec` names a build that is not in `specs`. Switching
+builds does not relabel the rows: `specMask` is a set, so the build identifier is stable and "do
+the builds swap places" — they do not.
 
-Блок отсутствует целиком, если данных нет: `guild` у персонажа без гильдии, `achievements`
-без строк `character_achievement`, `arena` когда нет ни команд, ни рейтингов, `talents` когда
-таланты не изучены, `botType` когда у аккаунта нет строки `playerbots_account_type` (у обычных
-игроков её нет). Единственное `null`-поле — `lastSeenAt`: `logout_time = 0` означает «нет записи
-о выходе». `skills` есть всегда: и у персонажа 1-го уровня есть строчки оружия и языков.
-Незнакомый код остаётся в ответе кодом без имени — `CharacterCard` так же.
+A block is absent entirely when there is no data: `guild` for a character without a guild,
+`achievements` with no `character_achievement` rows, `arena` when there are neither teams nor
+ratings, `talents` when no talents are learned, `botType` when the account has no
+`playerbots_account_type` row (regular players do not have one). The only `null` field is
+`lastSeenAt`: `logout_time = 0` means "no record of logging out". `skills` is always present:
+even a level 1 character has weapon and language rows. An unknown code stays in the response as
+a code without a name — `CharacterCard` does the same.
 
-Поиск по имени — совпадение целиком (`LOWER(c.name) = LOWER(?);`), а не подстрока: `Keles`,
-`kElEs` и `KELES` находят одного и того же персонажа, а `?name=` в списке — это поиск, там
-подстрока нужна. Сегмент пути проверяется как игровое правило имени: одна-двенадцать латинских
-букв (`varchar(12)`, буквальных имён сервер не хранит) — иначе 400; неизвестное имя из допустимых
-букв — 404. `?locale=` на карточку не влияет (словари имеют одну варианту текста), параметр
-принимается и игнорируется, как и у списка.
+Searching by name is a whole-string match (`LOWER(c.name) = LOWER(?);`), not a substring: `Keles`,
+`kElEs` and `KELES` find the same character, whereas `?name=` in the list is a search and there a
+substring is needed. The path segment is checked by the game's name rule: one to twelve Latin
+letters (`varchar(12)`, the server keeps no list of literal names) — otherwise 400; an unknown
+name made of allowed letters — 404. `?locale=` has no effect on the card (the dictionaries have a
+single text variant), the parameter is accepted and ignored, as it is for the list.
 
-### Примеры
+### Examples
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/characters/2507'
 curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Keles'
 curl 'http://127.0.0.1:8080/api/v1/characters/by-name/keles'
-# 506 Amaneia: бот, без гильдии, талантов и арены
+# 506 Amaneia: a bot, with no guild, talents or arena
 curl 'http://127.0.0.1:8080/api/v1/characters/506'
-# 346 Zanlatha: три команды, он капитан двух из них
+# 346 Zanlatha: three teams, he is the captain of two of them
 curl 'http://127.0.0.1:8080/api/v1/characters/346'
-# 112 Idonleron: личный рейтинг 3v3 и 5v5 при команде только 5v5
+# 112 Idonleron: a personal rating in 3v3 and 5v5 while having only a 5v5 team
 curl 'http://127.0.0.1:8080/api/v1/characters/112'
-# 9 Merinna: рейтинг есть, команды нет (состав распущен)
+# 9 Merinna: there is a rating, there is no team (the roster was disbanded)
 curl 'http://127.0.0.1:8080/api/v1/characters/9'
 ```
 
-Ответ для 2507 (сокращённо: из 34 строк `skills` показаны две — первая блока и первая
-строка следующей категории; блок отсортирован по категории справочника, внутри категории
-по id навыка):
+The response for 2507 (abbreviated: of the 34 `skills` rows two are shown — the first row of the
+block and the first row of the next category; the block is sorted by the reference category, and
+within a category by skill id):
 
 ```json
 {
@@ -411,11 +418,11 @@ curl 'http://127.0.0.1:8080/api/v1/characters/9'
 }
 ```
 
-Длительности — секунды как их хранит сервер (`totaltime`, `leveltime`), деньги — медь,
-`creationDate` — RFC3339 UTC (`creation_date` читается как `UNIX_TIMESTAMP`: TIMESTAMP-колонка
-зависит от часовой сессии, а DSN сервиса её не задаёт). `arena` в этом примере нет; у 346
-Zanlatha она выглядит так — `bracket` это ключ словаря для кода `type`, а не арифметика
-(`type` 2/3/5 ↔ слот 0/1/2):
+Durations are seconds as the server stores them (`totaltime`, `leveltime`), money is copper,
+`creationDate` is RFC3339 UTC (`creation_date` is read as `UNIX_TIMESTAMP`: a TIMESTAMP column
+depends on the session time zone, and the service's DSN does not set one). There is no `arena` in
+this example; for 346 Zanlatha it looks like this — `bracket` is a dictionary key for the `type`
+code, not arithmetic (`type` 2/3/5 ↔ slot 0/1/2):
 
 ```json
 {
@@ -434,11 +441,12 @@ Zanlatha она выглядит так — `bracket` это ключ слова
 }
 ```
 
-Личный рейтинг `mmr` и рейтинг команды `rating` — разные колонки, которые у этих составов
-просто совпали числами: правилом это не является, и обе половины блока живут независимо.
+The personal rating `mmr` and the team rating `rating` are different columns that for these
+rosters simply coincide in numbers: that is not a rule, and both halves of the block live
+independently.
 
-У 112 Idonleron команда только 5v5, а личные рейтинги — в двух бригадах: половина `brackets`
-не зависит от половины `teams`, в базе есть и то, и другое по отдельности.
+112 Idonleron has only a 5v5 team, while his personal ratings are in two brackets: the `brackets`
+half does not depend on the `teams` half, and the database has both separately.
 ```json
 {
   "arena": {
@@ -453,19 +461,19 @@ Zanlatha она выглядит так — `bracket` это ключ слова
 }
 ```
 
-У 9 Merinna команда распущена и от персонажа осталась только строка рейтинга — `teams`
-в блоке нет вовсе:
+For 9 Merinna the team was disbanded and only the rating row is left of the character — there is
+no `teams` in the block at all:
 
 ```json
 { "arena": { "brackets": [ { "slot": 0, "bracket": "2v2", "mmr": 1082, "maxMmr": 1500 } ] } }
 ```
 
-Ошибки:
+Errors:
 
 ```sh
-curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Nosuchchar'   # 404, имя из допустимых букв
-curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Kevin2'       # 400: цифра вне правила имени
-curl 'http://127.0.0.1:8080/api/v1/characters/0'                    # 400: guid начинается с 1
+curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Nosuchchar'   # 404, a name made of allowed letters
+curl 'http://127.0.0.1:8080/api/v1/characters/by-name/Kevin2'       # 400: a digit outside the name rule
+curl 'http://127.0.0.1:8080/api/v1/characters/0'                    # 400: guids start at 1
 ```
 
 ```json
@@ -478,46 +486,49 @@ curl 'http://127.0.0.1:8080/api/v1/characters/0'                    # 400: guid 
 }
 ```
 
-Та же форма у `GET /api/v1/characters/0` — `a character id must be a whole number greater than
-zero: "0"`, и у неизвестного id: `Character with id 999999 not found`. Нерусское
-написание имени (`Келес`) — 400: буквальный `varchar(12)` латиницей, сервер таких имён не хранит.
+The same form for `GET /api/v1/characters/0` — `a character id must be a whole number greater than
+zero: "0"`, and for an unknown id: `Character with id 999999 not found`. The Cyrillic spelling of a
+name (`Келес`) — 400: the column is a literal `varchar(12)` and the server stores no Cyrillic names.
 
-## Экипировка: `GET /api/v1/characters/{id}/equipment` и `GET /api/v1/characters/by-name/{name}/equipment`
+## Equipment: `GET /api/v1/characters/{id}/equipment` and `GET /api/v1/characters/by-name/{name}/equipment`
 
-Надетые предметы персонажа: в `character_inventory` это строки `bag = 0` и `slot <= 19`
-(`bag` — guid контейнера с предметом; строки с `bag = 0` выше слота 19 — остальные слоты сумок,
-ячейки надетых сумок и банк, они в ответ не входят). Один joined-запрос; объекта пагинации нет —
-в области экипировки не больше двадцати слотов, список всегда полный и упорядочен по `slot`,
-в `meta` только `locale`. У персонажа без надетых вещей — `items: []`, а не отсутствующее поле.
+The character's worn items: in `character_inventory` these are the rows with `bag = 0` and
+`slot <= 19` (`bag` is the guid of the container holding the item; rows with `bag = 0` above slot
+19 are the remaining bag slots, the cells of worn bags and the bank, and they are not part of the
+response). One joined query; there is no pagination object — the worn area has no more than twenty
+slots, the list is always complete and ordered by `slot`, and `meta` holds only `locale`. A
+character with nothing worn gets `items: []`, not an absent field.
 
-- Код и ключ словаря идут парами: `quality`/`qualityName`, `invType`/`invTypeName`,
-  `itemClass`/`itemClassName` и `itemSubclass`/`itemSubclassName` (subclass осмыслен только
-  внутри class). Незнакомый код остаётся в ответе кодом без имени.
-- Иконка — `icon`, имя файла в нижнем регистре без расширения (`aowow.dbc_itemdisplayinfo`);
-  путь к файлу строит фронт: `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg`.
-- Имя предмета локализуется `?locale=` через `item_template_locale` (для `enUS` — базовая
-  колонка `item_template.name`). Справочные имена `aowow` (зачарование, суффикс, сет,
-  бонус сокетов) читаются из `name_loc*` по локали с фолбэком на `loc0`; ячейки пусты —
-  ответ enUS при любой локали (Known data gaps). Ключи словарей Go от локали не зависят.
-- Полей, которых у предмета нет, в ответе нет: `durabilityCurrent`/`durabilityMax` — парой и
-  только у вещей, которые могут носитьиться; `delay` и `damages` — только у оружия (`delay`
-  идёт вместе с `damages`, у не-оружия это заполняющая тысяча шаблона); `containerSlots` —
-  только у сумок; `armor` и `block` отдаются всегда (у остального — нули, `block` ненулевой
-  только у щитов); сокеты, `socketBonus`, `enchant`, `randomProperty`, `set` — у тех, у кого
-  они есть.
-- `enchant` — зачарование, наложенное на экземпляр (первая группа `item_instance.enchantments`),
-  `randomProperty` — случайный суффикс экземпляра (`randomPropertyId`). Это независимые поля,
-  способные сосуществовать на одном предмете. Вставленные в сокеты камни не отдаются — они
-  лежат в `enchantments` группами после первой (Known data gaps).
-- Правила `{id}` и `{name}`, ошибки 400/404 — те же, что у карточки.
+- The code and the dictionary key come in pairs: `quality`/`qualityName`, `invType`/`invTypeName`,
+  `itemClass`/`itemClassName` and `itemSubclass`/`itemSubclassName` (the subclass is only
+  meaningful inside a class). An unknown code stays in the response as a code without a name.
+- The icon is `icon`, a lowercase file name without an extension (`aowow.dbc_itemdisplayinfo`);
+  the file path is built by the front: `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg`.
+- The item name is localized by `?locale=` through `item_template_locale` (for `enUS` the base
+  column `item_template.name`). The `aowow` reference names (enchantment, suffix, set, socket
+  bonus) are read from `name_loc*` by locale with a fallback to `loc0`; the cells are empty — the
+  answer is enUS for any locale (Known data gaps). The keys of the Go dictionaries do not depend
+  on the locale.
+- Fields an item does not have are absent from the response: `durabilityCurrent`/`durabilityMax`
+  as a pair and only on items that can wear out; `delay` and `damages` only on weapons (`delay`
+  comes together with `damages`, on non-weapons it is the template's filler thousand);
+  `containerSlots` only on bags; `armor` and `block` are always returned (zeros for the rest,
+  `block` is non-zero only on shields); sockets, `socketBonus`, `enchant`, `randomProperty`, `set`
+  on those that have them.
+- `enchant` is the enchantment applied to the instance (the first group of
+  `item_instance.enchantments`), `randomProperty` is the instance's random suffix
+  (`randomPropertyId`). These are independent fields that can coexist on one item. Gems inserted
+  into sockets are not returned — they sit in `enchantments` in the groups after the first
+  (Known data gaps).
+- The `{id}` and `{name}` rules and the 400/404 errors are the same as for the card.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/2507/equipment'
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/by-name/Keles/equipment?locale=ruRU'
 ```
 
-Ответ `/api/v1/characters/2507/equipment` (сокр.: 17 предметов, показаны четыре — шлем, пояс
-с суффиксом, оружие и сумка):
+The response `/api/v1/characters/2507/equipment` (abbreviated: 17 items, four are shown — the helm,
+the belt with a suffix, the weapon and the bag):
 
 ```json
 {
@@ -590,8 +601,8 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/
 }
 ```
 
-С предметом, у которого есть сокеты и бонус за них (47 Adnin, нагрудник 43410), и с наложенным
-зачарованием (2507, кольчуга 3733) эти поля выглядят так:
+For an item that has sockets and the bonus for them (47 Adnin, chestpiece 43410), and for one with
+an applied enchantment (2507, mail shirt 3733), these fields look like this:
 
 ```json
 {
@@ -608,48 +619,49 @@ curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/
 }
 ```
 
-При `?locale=ruRU` имена предметов читаются из `item_template_locale` — шлем 2507 становится
-`"Шлем Гумберта"`; коды и словари от локали не меняются, а справочные имена `aowow`
-(суффикс, зачарование, сет) выбираются из loc-колонок с фолбэком на `loc0` — на этом
-сервере они пусты, поэтому текст тот же.
+With `?locale=ruRU` item names are read from `item_template_locale` — 2507's helm becomes
+`"Шлем Гумберта"`; the codes and the dictionaries do not change with the locale, and the `aowow`
+reference names (suffix, enchantment, set) are taken from the loc columns with a fallback to
+`loc0` — on this server they are empty, so the text is the same.
 
-## Таланты: `GET /api/v1/characters/{id}/talents` и `GET /api/v1/characters/by-name/{name}/talents`
+## Talents: `GET /api/v1/characters/{id}/talents` and `GET /api/v1/characters/by-name/{name}/talents`
 
-Выученные таланты по сборкам — детальнее блока `talents` карточки, который остаётся
-сводкой очков. Строка `character_talent` — один талант, выученный до своего высшего
-ранга: `spellId` — заклинание этого ранга, `rank` — выученный ранг, и очки на таланте
-равны `rank` (цена ранка — `aowow_talents.rank`, тот же счёт, что у карточки,
-`discovery/endpoint/api/v1/characters/10-talent-points.sql`; суммы сборок и веток
-совпадают с карточкой — это проверяет интеграционный тест).
+Learned talents by build — more detailed than the `talents` block of the card, which stays a
+summary of points. A `character_talent` row is one talent learned up to its highest rank:
+`spellId` is the spell of that rank, `rank` is the learned rank, and the points on the talent are
+equal to `rank` (the price of a rank is `aowow_talents.rank`, the same count as on the card,
+`discovery/endpoint/api/v1/characters/10-talent-points.sql`; the build and tree totals match the
+card — this is covered by an integration test).
 
-- Сборки нумеруются битами `specMask` (`spec: 1`, `spec: 2`), как в блоке карточки;
-  строка с битом 3 (например Spiritual Focus) принадлежит обеим сборкам и отдаётся
-  в обеих. `hasSecondBuild` и `activeSpec` — две колонки талантовых групп `characters`
-  (`discovery/endpoint/api/v1/characters/11-active-spec.sql`), правила те же, что у
-  карточки: `activeSpec` есть только при двух группах и называет сборку в той же
-  нумерации.
-- Деревья сборки идут по `tab` (0/1/2), таланты дерева — по позиции сетки `(row, col)`.
-  Имен деревьев в ответе нет: `tab` связывает ответ с `/catalog/talent-trees`, а по
-  `talentId` из того же справочника фронт берёт имя, иконку и описания рангов.
-- Пагинации нет (сборка вмещает не больше тридцати талантов), порядок фиксированный,
-  `sort`/`order` не принимаются; `meta` — только `{locale}`.
-- У персонажа без выученных талантов — `specs: []`, а не 404 и не отсутствующее поле:
-  найден-то персонаж. Это отличие от карточки, где блок `talents` при нуле строк
-  отсутствует.
-- Правила `{id}` и `{name}`, ответы 400/404 — те же, что у карточки и экипировки.
-- Ответ состоит из id и чисел — текстов в нём нет (имена и описания берёт справочник
-  деревьев), `?locale=` проверяется и возвращается в `meta.locale`.
+- Builds are numbered by the bits of `specMask` (`spec: 1`, `spec: 2`), as in the block of the
+  card; a row with bit 3 (for example Spiritual Focus) belongs to both builds and is returned in
+  both. `hasSecondBuild` and `activeSpec` are the two talent-group columns of `characters`
+  (`discovery/endpoint/api/v1/characters/11-active-spec.sql`), the rules are the same as on the
+  card: `activeSpec` exists only with two groups and names the build in the same numbering.
+- The trees of a build go by `tab` (0/1/2), the talents of a tree by grid position `(row, col)`.
+  There are no tree names in the response: `tab` links the response to `/catalog/talent-trees`,
+  and from that same reference the front takes the name, the icon and the rank descriptions by
+  `talentId`.
+- There is no pagination (a build holds no more than thirty talents), the order is fixed,
+  `sort`/`order` are not accepted; `meta` is only `{locale}`.
+- A character with no learned talents gets `specs: []`, not 404 and not an absent field: the
+  character was found after all. This is a difference from the card, where the `talents` block is
+  absent at zero rows.
+- The `{id}` and `{name}` rules and the 400/404 answers are the same as for the card and the
+  equipment.
+- The response consists of ids and numbers — it contains no text (names and descriptions come from
+  the tree reference), `?locale=` is validated and returned in `meta.locale`.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/2507/talents'
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/v1/characters/by-name/Keles/talents'
 ```
 
-Ответ `/api/v1/characters/2507/talents` (сокр.: у сборки 1 показано всё, у сборки 2 —
-дерево 0 и дерево 2, дерево 1 опущено. Видны общие обеим сборкам записи с битом 3 —
-Spiritual Focus 1432, Aura Mastery 1435 и Divine Favor 1433 в дереве 0, — и пара
-Blessing of Might: талант 1407 в сборке 1 выучен до ранга 5 (spell 20105), в сборке 2 —
-ранга 1 (spell 20101); `activeSpec: 2` — персонаж стоит во второй группе):
+The response `/api/v1/characters/2507/talents` (abbreviated: build 1 is shown in full, of build 2
+tree 0 and tree 2 are shown, tree 1 is omitted. The rows shared by both builds with bit 3 are
+visible — Spiritual Focus 1432, Aura Mastery 1435 and Divine Favor 1433 in tree 0 — and the pair of
+Blessing of Might: talent 1407 in build 1 is learned up to rank 5 (spell 20105), in build 2 up to
+rank 1 (spell 20101); `activeSpec: 2` — the character stands in the second group):
 
 ```json
 {
@@ -728,8 +740,8 @@ Blessing of Might: талант 1407 в сборке 1 выучен до ран�
 }
 ```
 
-У персонажа без выученных талантов (506 Amaneia) и у персонажа с одной группой (346,
-одна сборка, `activeSpec` отсутствует, 71 очко) ответ начинается так:
+For a character with no learned talents (506 Amaneia) and for a character with one group (346, one
+build, `activeSpec` absent, 71 points) the response begins like this:
 
 ```json
 {
@@ -745,31 +757,31 @@ Blessing of Might: талант 1407 в сборке 1 выучен до ран�
 }
 ```
 
-## Справочники: `GET /api/v1/catalog/{races,classes,genders,equipment-slots,inventory-types}`
+## Catalogs: `GET /api/v1/catalog/{races,classes,genders,equipment-slots,inventory-types}`
 
-Словари `internal/catalog` для селектов панели фильтров и для подписей ответов:
-`value = code`, `label = name`. Данные статичные, база не опрашивается — 500 у
-справочников нет.
+The `internal/catalog` dictionaries for the select controls of the filter panel and for the labels
+of responses: `value = code`, `label = name`. The data is static, the database is not queried —
+these catalogs have no 500.
 
-| маршрут | записи | содержимое |
+| route | entries | contents |
 | --- | --- | --- |
-| `GET /api/v1/catalog/races` | `{code, name, faction}` | 10 играбельных рас, id 1..11 без 9 |
-| `GET /api/v1/catalog/classes` | `{code, name}` | 10 классов, id 1..11 без 10 (в WotLK не используется) |
+| `GET /api/v1/catalog/races` | `{code, name, faction}` | 10 playable races, ids 1..11 without 9 |
+| `GET /api/v1/catalog/classes` | `{code, name}` | 10 classes, ids 1..11 without 10 (not used in WotLK) |
 | `GET /api/v1/catalog/genders` | `{code, name}` | 0 `Male`, 1 `Female` |
-| `GET /api/v1/catalog/equipment-slots` | `{code, name}` | 20 слотов области экипировки, коды 0..19 (`EQUIPMENT_SLOT_*`); слоты сумок 20..22, ячейки сумок и банк — не позиции экипировки |
-| `GET /api/v1/catalog/inventory-types` | `{code, name}` | 29 типов инвентаря, коды 0..28 (`INVTYPE_*`), включая определённые движком, но не встречающиеся на сервере (24 Ammo, 27 Quiver) |
+| `GET /api/v1/catalog/equipment-slots` | `{code, name}` | 20 slots of the worn area, codes 0..19 (`EQUIPMENT_SLOT_*`); the bag slots 20..22, bag cells and the bank are not equipment positions |
+| `GET /api/v1/catalog/inventory-types` | `{code, name}` | 29 inventory types, codes 0..28 (`INVTYPE_*`), including ones defined by the engine but not found on the server (24 Ammo, 27 Quiver) |
 
-- Порядок — по возрастанию `code`; список всегда полный, пагинации нет.
-- `meta` у справочников — `{total, locale}`: число записей и echo локали.
-- Единственный параметр — `locale` (allowlist, иначе 400). Имена записей — ключи
-  словаря на английском: локализованных таблиц рас/классов/пола в базе нет, локаль
-  на ответ не влияет.
-- NPC-расы (9, 12..21) и неиспользуемый класс 10 в справочники не входят, но
-  фильтрами списка персонажей остаются валидными значениями (пустой список).
-- Словари слотов и типов инвентаря — те же, что подписывают `slotName` и `invTypeName`
-  ответа экипировки; справочники нужны фронту, чтобы строить подписи и фильтры по кодам.
-  Остальные словари снаряжения (quality, subclass, stat, школы урона, цвета сокетов)
-  наружу отдельными маршрутами не отдаются — их подписи уже в ответе `/equipment`.
+- The order is ascending `code`; the list is always complete, there is no pagination.
+- `meta` of the catalogs is `{total, locale}`: the number of entries and an echo of the locale.
+- The only parameter is `locale` (an allowlist, otherwise 400). Entry names are dictionary keys in
+  English: there are no localized tables of races/classes/genders in the database, and the locale
+  does not affect the response.
+- NPC races (9, 12..21) and the unused class 10 are not in the catalogs, but they remain valid
+  values for the filters of the character list (an empty list).
+- The slot and inventory-type dictionaries are the same ones that label `slotName` and `invTypeName`
+  in the equipment response; the front needs the catalogs to build labels and filters from codes.
+  The other equipment dictionaries (quality, subclass, stat, damage schools, socket colors) are not
+  exposed outward as separate routes — their labels are already in the `/equipment` response.
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/catalog/races'
@@ -777,7 +789,7 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/classes?locale=ruRU'
 curl 'http://127.0.0.1:8080/api/v1/catalog/equipment-slots'
 ```
 
-Ответ `/api/v1/catalog/races` (сокращённо):
+The response `/api/v1/catalog/races` (abbreviated):
 
 ```json
 {
@@ -790,29 +802,29 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/equipment-slots'
 }
 ```
 
-## Справочник гильдий: `GET /api/v1/catalog/guilds`
+## The guild catalog: `GET /api/v1/catalog/guilds`
 
-Полный список гильдий парами `{id, name}` — источник автодополнения для фильтров
-списка персонажей `?guildName=`/`?guildId=`. В отличие от словарей рас/классов/пола
-этот справочник читает таблицу `acore_characters.guild` на каждый запрос, поэтому
-у него бывает и 500 (подробности — только в логе).
+The complete list of guilds as `{id, name}` pairs — the autocomplete source for the filters of the
+character list `?guildName=`/`?guildId=`. Unlike the race/class/gender dictionaries, this catalog
+reads the `acore_characters.guild` table on every request, so it can also return 500 (the details
+are only in the log).
 
-- Записи — ровно `{id, name}`: `id` = `guild.guildid` (значение `?guildId=`),
-  `name` = `guild.name` (значение `?guildName=`). Численность, фракция, герб и
-  дата основания здесь намеренно отсутствуют — это поля будущей карточки
-  `GET /api/v1/guilds/{id}`, как и `motd`/`info`.
-- Без фильтров и без пагинации: на приватном сервере это десятки-сотни строк,
-  фронт забирает список целиком и ищет сам. `meta` — `{total, locale}`.
-- Порядок — `guild.name` (`utf8mb4_unicode_ci`: регистр и ударения не важны),
-  вторичный ключ — `guildid` (на имя нет UNIQUE-индекса).
-- Единственный параметр — `locale` (allowlist, иначе 400). Имена гильдий нигде
-  не локализуемы, локаль только проверяется и возвращается в `meta.locale`.
+- Entries are exactly `{id, name}`: `id` = `guild.guildid` (the value of `?guildId=`),
+  `name` = `guild.name` (the value of `?guildName=`). The membership count, the faction, the crest
+  and the founding date are deliberately absent here — they are fields of the future card
+  `GET /api/v1/guilds/{id}`, as are `motd`/`info`.
+- No filters and no pagination: on a private server this is tens to hundreds of rows, the front
+  takes the whole list and searches on its own. `meta` is `{total, locale}`.
+- The order is `guild.name` (`utf8mb4_unicode_ci`: case and accents do not matter), the secondary
+  key is `guildid` (there is no UNIQUE index on the name).
+- The only parameter is `locale` (an allowlist, otherwise 400). Guild names are not localizable
+  anywhere, the locale is only validated and returned in `meta.locale`.
 
 ```sh
 curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'
 ```
 
-Ответ (сокращённо):
+The response (abbreviated):
 
 ```json
 {
@@ -825,78 +837,77 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'
 }
 ```
 
-## Справочник деревьев талантов: `GET /api/v1/catalog/talent-trees`
+## The talent tree catalog: `GET /api/v1/catalog/talent-trees`
 
-Полные классовые деревья талантов из справочной `aowow` (`dbc_talent` — 892 узла,
-`dbc_talenttab` — 33 дерева, тексты и иконки ранков — `dbc_spell`/`dbc_spellicon`,
-данные подстановки — колонки эффектов `dbc_spell` плюс `dbc_spellduration` и
-`dbc_spellradius`): материал, из которого фронт рисует калькулятор талантов. Как и
-справочник гильдий, читает базу на каждый запрос — бывает и 500 (подробности только
-в логе). Публичный маршрут: `/catalog/*` в allowlist, токен не нужен
+Complete class talent trees from the `aowow` reference (`dbc_talent` — 892 nodes,
+`dbc_talenttab` — 33 trees, the rank texts and icons — `dbc_spell`/`dbc_spellicon`, the
+substitution data — the effect columns of `dbc_spell` plus `dbc_spellduration` and
+`dbc_spellradius`): the material from which the front draws the talent calculator. Like the guild
+catalog, it reads the database on every request — it can also give 500 (the details only in the
+log). A public route: `/catalog/*` is in the allowlist, no token is needed
 (`discovery/endpoint/api/v1/talents/02-tree-catalog.sql`).
 
-- Без фильтра — все 30 классовых деревьев (три дерева питомцев охотника с
-  `classMask = 0` исключены: их строк `character_talent` на сервере нет);
-  `?class=` — три дерева класса. Диапазон фильтра тот же, что у списка персонажей:
-  вне 1..11 — 400, id из диапазона без деревьев (класс 10 в WotLK не используется) —
-  пустой список. Неизвестные параметры игнорируются.
-- Порядок деревьев — `class`, затем `tab` (не по `treeId`: у паладина tab 0 — Holy
-  (382), а tab 2 — Retribution (381)); узлы — по позиции сетки `(row, col)`.
-  Пагинации нет, список всегда полный (без фильтра ~830 узлов и ~2 600 записей
-  `spellData`, ~1,7 МБ; класс — ~160 КБ); `meta` — `{total, locale}`, как у
-  остальных справочников.
-- `id` узла — `aowow_talents.id`, тот же ключ, что `talentId` ответа
-  `/characters/{id}/talents`, — ответы соединяются по нему; там же `tab` дерева
-  совпадает с `tab` этого справочника.
-- `requires` — узел-пререквизит и нужное число его рангов. `reqRank = 0` в данных
-  бывает у ссылок на одноранговый талант, в ответе это `rank: 1`. У двух узлов
-  (1756→1409, 1993→1994) цель ссылки в справочник не входит — фронт должен это
-  допускать. Пререквизитов не больше одного: DBC 3.3.5 нёс до трёх пар на талант,
-  aowow сохранил первую. Гейт «N очков в ветку» — правило клиента, в базе таких
-  данных нет (Known data gaps).
-- `ranks` — ровно `maxRank` записей рядом с 1 (в WotLK это 1/2/3/5, четвёрок нет);
-  `description` — текст тултипа как есть: коды подстановки (`$s1%`, `${0.36*$mw}`)
-  не раскрыты, раскрыть детерминированные коды можно по `spellData` (см. ниже),
-  многострочные тексты приходят с переносами. Имя и иконка у всех рангов одного
-  узла одинаковые — они на уровне узла.
-- `spellData` — словарь «id заклинания строкой → механика» для описаний этого дерева.
-  Ключи замкнуты по токенам: все ранк-заклинания дерева плюс все id, которые его
-  описания называют токеном `$NNNN` (`$67s1`, `$7001d`, `${$7001m1…}`); замыкание
-  одношаговое — описания чужих заклинаний не отдаются, id без строки в `dbc_spell`
-  из ответа выпадают, и фронт должен терпеть нераскрытый токен. Значения — сырые
-  колонки Spell.dbc без применённых смещений (`05-spelldata.sql`):
-  `$sN`/`$oN` — слот `effects[N-1]` независимо от его `effectId`, показываемое число
-  это `basePoints + 1` (хранится на единицу меньше; при `dieSides > 1` — диапазон до
-  `basePoints + dieSides`). У «пустого» слота (`effectId 0`) свой `basePoints`, и
-  клиент его читает: у 16 ранк-спеллов `$s2` живёт в пустом слоте 2, у 19 — `$s3`
-  в слоте 3 (Blessing of Sanctuary 20911, Heart of the Wild 17003).
-  `$h`/`$bN` — тоже `procChance + 1` (101 — это 100%); `$d`/`$D` — `durationMs` без
-  смещения (миллисекунды; `2147483647` — «до отмены», отрицательные — дебафы);
-  `$aN` — `effects[N-1].radiusYards` (ярды, сервер резолвит id радиуса; у эффекта
-  без радиуса поля нет, `radiusMaxYards` — только когда радиус диапазонный);
+- Without a filter — all 30 class trees (the three hunter pet trees with `classMask = 0` are
+  excluded: there are no `character_talent` rows for them on the server); `?class=` — the three
+  trees of a class. The filter range is the same as for the character list: outside 1..11 — 400, an
+  id from the range with no trees (class 10 is not used in WotLK) — an empty list. Unknown parameters
+  are ignored.
+- The order of trees is `class`, then `tab` (not by `treeId`: for the paladin tab 0 is Holy (382)
+  and tab 2 is Retribution (381)); nodes by grid position `(row, col)`. There is no pagination, the
+  list is always complete (without a filter ~830 nodes and ~2,600 `spellData` entries, ~1.7 MB; one
+  class — ~160 KB); `meta` is `{total, locale}`, as in the other catalogs.
+- A node's `id` is `aowow_talents.id`, the same key as the `talentId` of the
+  `/characters/{id}/talents` response — the responses are joined by it; there too the tree's `tab`
+  matches the `tab` of this catalog.
+- `requires` — the prerequisite node and the number of its ranks needed. `reqRank = 0` in the data
+  happens on links to a single-rank talent, in the response that is `rank: 1`. For two nodes
+  (1756→1409, 1993→1994) the link's target is not in the catalog — the front has to allow for this.
+  There is no more than one prerequisite: the 3.3.5 DBC carried up to three pairs per talent, aowow
+  kept the first one. The "N points into a tree" gate is a client rule, the database has no such data
+  (Known data gaps).
+- `ranks` — exactly `maxRank` entries numbered consecutively from 1 (in WotLK these are 1/2/3/5,
+  there are no fours); `description` is the tooltip text as it is: the substitution codes (`$s1%`,
+  `${0.36*$mw}`) are not expanded, the deterministic codes can be expanded from `spellData` (see
+  below), multi-line texts arrive with line breaks. The name and the icon are the same for all ranks
+  of one node — they live at the node level.
+- `spellData` is a dictionary "spell id as a string → mechanics" for the descriptions of this tree.
+  The keys are closed over the tokens: all of the tree's rank spells plus all ids that its
+  descriptions name with a `$NNNN` token (`$67s1`, `$7001d`, `${$7001m1…}`); the closure is
+  single-step — the descriptions of other spells are not returned, ids without a row in `dbc_spell`
+  drop out of the response, and the front must tolerate an unexpanded token. The values are raw
+  Spell.dbc columns with no offsets applied (`05-spelldata.sql`):
+  `$sN`/`$oN` — the slot `effects[N-1]` regardless of its `effectId`, the number shown is
+  `basePoints + 1` (it is stored one less; with `dieSides > 1` — a range up to
+  `basePoints + dieSides`). An "empty" slot (`effectId 0`) has its own `basePoints`, and the client
+  reads it: for 16 rank spells `$s2` lives in the empty slot 2, for 19 — `$s3`
+  in slot 3 (Blessing of Sanctuary 20911, Heart of the Wild 17003).
+  `$h`/`$bN` — also `procChance + 1` (101 is 100%); `$d`/`$D` — `durationMs` with no
+  offset (milliseconds; `2147483647` is "until cancelled", negative ones are debuffs);
+  `$aN` — `effects[N-1].radiusYards` (yards, the server resolves the radius id; an effect without a
+  radius has no such field, `radiusMaxYards` only when the radius is a range);
   `$tN` — `periodeMs`, `$mN`/`$MN` — `miscValue`/`miscValueB`, `$xN` — `chainTarget`,
-  `$n` — `procCharges`; `$NNNNsN`/`$NNNNd`/`$NNNNmN` — тот же код из
-  `spellData[NNNN]`. Массив `effects` всегда из трёх слотов в порядке effect1..3:
-  пустой слот сохраняет место с `effectId 0`, но его `basePoints` тоже значим для
-  `$sN`, порядок `$s1`/`$s2` в тексте не обязан
-  совпадать с порядком слотов. Числа ранга k читаются из
-  `spellData[ranks[k-1].spellId]` — у каждого ранга свой спелл со своими колонками,
-  id ранк-спеллов не идут подряд (ранг 4 и 5 Spiritual Focus — 20209 и 20208),
-  порядок даёт только `ranks[]`. Нераскрываемы: формулы `${…}` — они считаются
-  арифметикой над этими же кодами и переменными статов заклинателя (`$AP` — сила
-  атаки, `$RAP` — дальнего боя, `$SPH` — урон и лечение заклинаниями, `$mw`/`$MW` —
-  урон основного оружия); это величины живой сессии, их нет ни в базе, ни в
-  эндпоинтах, фронт подставляет свои статы или 0 («база без экипировки»), либо
-  оставляет формулу как есть. Без расширения также `$<имя>`, `$?spellId[..]`
-  и `$G…;` (Known data gaps).
-- `icon` — имя файла иконки (как в экипировке); `image` — основа art-файлов дерева,
-  `<className>_<tab + 1>`: в базе таких имён нет, их строит сервер по словарю
-  классов, а фронт по основе строит пути
-  `/images/wow/talents/{backgrounds,icons}/<image>.jpg` и
-  `/images/wow/talents/trees/<image>.gif` (`03-tree-art.sql`).
-- Тексты выбираются из loc-колонок `aowow` по `?locale=` (`name_loc*`/`description_loc*`,
-  фолбэк на `loc0`; koKR/esMX/zhTW читают `loc0`), но локализованные ячейки на этом
-  сервере пусты — ответ одинаков для любой локали (Known data gaps,
+  `$n` — `procCharges`; `$NNNNsN`/`$NNNNd`/`$NNNNmN` — the same code from
+  `spellData[NNNN]`. The `effects` array is always three slots in the order effect1..3:
+  an empty slot keeps its place with `effectId 0`, but its `basePoints` also matters for
+  `$sN`, and the order of `$s1`/`$s2` in the text does not have to
+  match the order of the slots. The numbers of rank k are read from
+  `spellData[ranks[k-1].spellId]` — each rank has its own spell with its own columns, the rank-spell
+  ids do not come in a row (ranks 4 and 5 of Spiritual Focus are 20209 and 20208),
+  only `ranks[]` gives the order. Not expandable: the formulas `${…}` — they are computed as
+  arithmetic over these same codes and over the caster's stat variables (`$AP` — attack power,
+  `$RAP` — ranged attack power, `$SPH` — spell damage and healing, `$mw`/`$MW` —
+  main-hand weapon damage); these are live-session values, they are in neither the database nor the
+  endpoints, the front substitutes its own stats or 0 ("a base with no equipment"), or it leaves the
+  formula as is. Also left unexpanded are `$<name>`, `$?spellId[..]`
+  and `$G…;` (Known data gaps).
+- `icon` is the icon file name (as in the equipment); `image` is the stem of the tree's art files,
+  `<className>_<tab + 1>`: the database has no such names, the server builds them from the class
+  dictionary, and the front builds the paths
+  `/images/wow/talents/{backgrounds,icons}/<image>.jpg` and
+  `/images/wow/talents/trees/<image>.gif` from the stem (`03-tree-art.sql`).
+- Texts are taken from the `aowow` loc columns by `?locale=` (`name_loc*`/`description_loc*`,
+  a fallback to `loc0`; koKR/esMX/zhTW read `loc0`), but the localized cells on this server are
+  empty — the response is the same for any locale (Known data gaps,
   `discovery/endpoint/api/v1/locales/01-aowow-locale-coverage.sql`).
 
 ```sh
@@ -904,12 +915,12 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/talent-trees'
 curl 'http://127.0.0.1:8080/api/v1/catalog/talent-trees?class=2'
 ```
 
-Ответ `/api/v1/catalog/talent-trees?class=2` (сокр.: три дерева — Holy 382, Protection
-383, Retribution 381, по 26 узлов; показаны первый и третий узлы Holy — у корневого
-узла `requires` отсутствует, у Divine Favor пререквизит «Illumination в 4 рангах»,
-в описаниях коды `$s1%` не раскрыты; `spellData` — одна из 88 записей Holy,
-заклинание Divine Favor: хранимые 99 — это «100%» для `$s1` (правило +1),
-`procChance` 100 с потолком 101, `durationMs` -1 — аура активационного типа):
+The response `/api/v1/catalog/talent-trees?class=2` (abbreviated: three trees — Holy 382, Protection
+383, Retribution 381, 26 nodes each; the first and third nodes of Holy are shown — the root node has
+no `requires`, Divine Favor's prerequisite is "Illumination at 4 ranks",
+the `$s1%` codes in the descriptions are not expanded; `spellData` — one of Holy's 88 entries, the
+Divine Favor spell: the stored 99 is "100%" for `$s1` (the +1 rule),
+`procChance` 100 with a ceiling of 101, `durationMs` -1 is an aura of the activatable type):
 
 ```json
 {
@@ -973,8 +984,8 @@ curl 'http://127.0.0.1:8080/api/v1/catalog/talent-trees?class=2'
 }
 ```
 
-Узел с битой ссылкой пререквизита (цели 1409 в справочнике нет) и многострочное
-описание — такие:
+A node with a broken prerequisite link (the target 1409 is not in the catalog) and a multi-line
+description look like this:
 
 ```json
 {
