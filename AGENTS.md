@@ -45,8 +45,9 @@ db/schema/*.sql              ЭТАЛОННЫЙ слепок структуры 
 db/gen/<feature>/            сгенерированный sqlc-код
 db/sqlc/                     подмножество db/schema для парсера sqlc (scripts/gen-sqlc-schema.sh, в git не коммитится)
 openapi.yaml  docs/api.md  examples/curl.sh
-scripts/{dump,prep,verify}-schema.sh  scripts/{testdb.sh,seed.sh,make-seed.sh}  testdata/{init,seed}/*.sql
-Makefile  sqlc.yaml
+scripts/{dump,prep,verify}-schema.sh  scripts/{testdb.sh,seed.sh,make-seed.sh}
+scripts/{ci-load-db.sh,ci-smoke.sh}  .github/workflows/{ci.yml,security.yml}
+testdata/{init,seed}/*.sql  Makefile  sqlc.yaml
 ```
 
 Пакеты по фичам, слои внутри фичи: `handler -> service -> repository (интерфейс) -> db/gen`.
@@ -122,9 +123,18 @@ timestamp-дефолты съедут).
   из окружения), `make schema` (нормализация в `db/schema/`), `make verify-schema` (сверка тест-БД с боевой,
   расхождений быть не должно). `db/schema` заморожен - см. раздел "Структура БД".
 - `make sqlc` - построить `db/sqlc` из слепка и перегенерировать `db/gen`.
-- Проверка контракта против запущенного API: `./examples/curl.sh`.
+- Проверка контракта против запущенного API: `./examples/curl.sh` (печатает ответы) и
+  `make ci-smoke` (`scripts/ci-smoke.sh`, только проверки и падение при расхождении; `CI_API_URL`).
+- CI-эквиваленты без podman (MySQL по TCP, адрес в `CI_DB_HOST`/`CI_DB_PORT`, пароль root
+  только из окружения): `make ci-db` - init + `db/schema` + сиды в чистую базу,
+  `make ci-integration` - интеграционные тесты с `-race`.
 
-CI нет, всё локально через Makefile.
+CI - GitHub Actions (`.github/workflows/`): `ci.yml` гоняет `make lint`, `go test -race`,
+проверку что `db/gen` соответствует `db/queries` (`make sqlc` + `git diff`), и job
+`integration` - MySQL 8.4 как service-контейнер, `make ci-db` -> `make ci-integration` ->
+запуск `bin/api` и `make ci-smoke`. `security.yml` - `govulncheck` на push/PR и по расписанию.
+`dump-schema`/`schema`/`verify-schema`/`seed-gen` в CI не запускаются: им нужен `$RESEARCH_DB_*`,
+а этого в секретах GitHub нет.
 
 ## Коммиты
 
@@ -134,8 +144,8 @@ CI нет, всё локально через Makefile.
 
 ## Требования к коду
 
-Комментарии должны быть на английском языке - в Go, shell-скриптах, Makefile, SQL,
-`.gitignore` и `.env.example`.
+Комментарии должны быть на английском языке - в Go, shell-скриптах, Makefile, workflow-файлах
+`.github/`, SQL, `.gitignore` и `.env.example`.
 
 Язык вывода наружу определяется тем, кто его читает:
 
@@ -168,4 +178,6 @@ CI нет, всё локально через Makefile.
 публичные, а пароли, почты и адреса в сидах обнулены
 (`testdata/seed/README.md`, «Секретов и персональных данных в сидах нет»).
 
-Workflow в `.github/` не добавляем: CI нет, всё локально через Makefile.
+Workflow в `.github/` - два файла: `ci.yml` и `security.yml` (что в них - в разделе «Команды»).
+Новые действия, выкладывающие артефакты или трогающие секреты, не добавлять без обсуждения:
+доступ `$RESEARCH_DB_*` в секретах GitHub нет и не будет.

@@ -1,7 +1,8 @@
 # acore-api API reference
 
 A short description of the routes and their parameters. The formal contract is
-`openapi.yaml`; checking it against a running service is `examples/curl.sh`. The general
+`openapi.yaml`; checking it against a running service is `examples/curl.sh` (prints every answer)
+or `scripts/ci-smoke.sh` (asserts and fails, the gate `.github/workflows/ci.yml` runs). The general
 rules are fixed in `AGENTS.md`.
 
 ## General rules

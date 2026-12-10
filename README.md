@@ -1,5 +1,7 @@
 # acore-api
 
+![CI](https://github.com/altwazar/acore-api/actions/workflows/ci.yml/badge.svg)
+
 REST API over the databases of a WotLK server built on [AzerothCore](https://github.com/azerothcore/azerothcore-wotlk).
 
 Implemented:
@@ -186,6 +188,34 @@ across all five schemas.
 | `make schema` | normalizes the snapshot into `db/schema/` |
 | `make verify-schema` | checks the structure of the test database against production |
 | `make sqlc` | builds `db/sqlc` from the snapshot and regenerates `db/gen` |
+| `make ci-db` | loads `testdata/init` + `db/schema` + `testdata/seed` into a MySQL reached over TCP (no podman), `CI_DB_HOST`/`CI_DB_PORT`/`CI_DB_ROOT_PASSWORD` |
+| `make ci-integration` | integration tests with `-race` against that database (`CI_DB_USER`/`CI_DB_PASSWORD`) |
+| `make ci-smoke` | contract assertions against a running API (`CI_API_URL`), the gate `.github/workflows/ci.yml` uses |
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`, and it runs the
+same commands the Makefile defines:
+
+| job | what it checks |
+| --- | --- |
+| `lint` | `make lint` — `go vet`, `gofmt -l`, `go mod tidy -diff` |
+| `test` | `go test -count=1 -race ./...` — the integration tests skip themselves without a database |
+| `sqlc` | `make sqlc`, then `git diff --exit-code db/gen go.mod go.sum`: the generated code has to be committed as generated |
+| `integration` | `make ci-db`, `make ci-integration`, then the built `bin/api` checked by `make ci-smoke` |
+
+The `mysql:8.4` service container mirrors `scripts/testdb.sh`: the same charset and collation, and
+the five schemas plus the SELECT-only `acore` user come from `testdata/init/01-schemas.sql`, so the
+job runs against the same database as the local `make testdb && make seed`. Everything the workflow
+sets is a fixture (`ci-root-fixture`, `acore`/`acore`) or a throwaway signing key - no repository
+secret is involved, and the login the smoke check performs uses the fixture account
+`testdata/seed/15-account-auth.sql`.
+
+`.github/workflows/security.yml` runs `govulncheck` on push, on pull requests and once a week: a CVE
+in a dependency reports itself without being a required check, so it cannot block a pull request.
+
+`make dump-schema`, `make schema`, `make verify-schema` and `make seed-gen` stay local: they need
+`$RESEARCH_DB_HOST`, research access to the production database, which is not stored on GitHub.
 
 ## Project layout
 
@@ -235,6 +265,10 @@ scripts/seed.sh                  loading the fixtures into the test database
 scripts/make-seed.sh             exporting the fixtures from the production database (no secrets, no hashes)
 scripts/gen-sqlc-schema.sh       the db/schema subset for the sqlc parser (db/sqlc, not in git)
 scripts/{dump,prep,verify}-schema.sh  snapshot, normalization and structure comparison
+scripts/ci-load-db.sh            loading schemas and fixtures into a MySQL over TCP (the CI path)
+scripts/ci-smoke.sh              contract assertions against a running API (the CI gate)
+.github/workflows/               ci.yml (lint, tests with -race, sqlc drift, integration + smoke)
+                                 and security.yml (govulncheck)
 discovery/endpoint/              SQL proofs for every endpoint (schema structure, where the
                                  fields come from, the plan and the cost of the query)
 openapi.yaml  docs/api.md        the API contract and its human-readable description
@@ -255,7 +289,12 @@ with the same layers.
 ```sh
 make test               # unit and smoke tests, no external dependencies
 make testdb && make test-integration
+make run                # in another shell, then:
+make ci-smoke           # the contract assertions CI runs, against the running API
 ```
+
+CI always runs the suite with `-race` (`go test -count=1 -race ./...` and `make ci-integration`);
+locally `make test` stays the fast one.
 
 Covered: resolving settings from `.env`/environment/flags (including `API_DEFAULT_LOCALE`,
 `API_AUTH_*` and `API_TRUSTED_PROXIES`), building the DSN and the mandatory variables; the answers
