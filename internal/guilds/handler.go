@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // Path is the route of the guild directory. It sits under /catalog like the

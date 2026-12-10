@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	gendb "acore-api/db/gen/talents"
+	gendb "github.com/altwazar/acore-api/db/gen/talents"
 )
 
 // Owner is the character a talents answer belongs to, with the two columns that

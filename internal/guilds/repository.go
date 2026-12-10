@@ -3,7 +3,7 @@ package guilds
 import (
 	"context"
 
-	gendb "acore-api/db/gen/guilds"
+	gendb "github.com/altwazar/acore-api/db/gen/guilds"
 )
 
 // Row is one guild as the data layer returns it: the two columns of the

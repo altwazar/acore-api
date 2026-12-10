@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"os"
 
-	"acore-api/internal/config"
+	"github.com/altwazar/acore-api/internal/config"
 )
 
 // NewLogger builds the application logger: text for humans, json for further processing.

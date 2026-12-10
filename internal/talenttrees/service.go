@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strconv"
 
-	"acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Service answers the catalog: one repository call, the flat node rows folded back

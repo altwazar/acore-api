@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	gendb "acore-api/db/gen/characters"
-	"acore-api/internal/catalog"
+	gendb "github.com/altwazar/acore-api/db/gen/characters"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Filters are the allowlisted query filters (discovery/endpoint/api/v1/characters/

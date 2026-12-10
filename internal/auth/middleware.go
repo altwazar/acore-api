@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // principalKey is the gin context key the verified claims are stored under. It is

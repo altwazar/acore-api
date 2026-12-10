@@ -3,7 +3,7 @@ package auth
 import (
 	"time"
 
-	"acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // AccountCard is the account block both auth endpoints answer. The code fields are the

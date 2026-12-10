@@ -1,4 +1,4 @@
-module acore-api
+module github.com/altwazar/acore-api
 
 go 1.27.3
 

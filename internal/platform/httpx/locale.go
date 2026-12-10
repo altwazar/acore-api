@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // ParseLocale resolves ?locale= against the catalog allowlist, falling back to def

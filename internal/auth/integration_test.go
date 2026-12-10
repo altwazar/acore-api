@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gendb "acore-api/db/gen/auth"
+	gendb "github.com/altwazar/acore-api/db/gen/auth"
 )
 
 // Integration tests run against the seeded test database (make testdb + make seed); without

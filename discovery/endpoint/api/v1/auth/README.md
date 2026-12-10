@@ -75,7 +75,7 @@ import (
 	"fmt"
 	"strings"
 
-	"acore-api/internal/auth"
+	"github.com/altwazar/acore-api/internal/auth"
 )
 
 func main() {

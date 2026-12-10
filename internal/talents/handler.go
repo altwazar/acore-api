@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // basePath is where the talents routes hang off the characters routes; the routes

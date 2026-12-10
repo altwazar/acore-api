@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Service answers both talents routes: resolve the character, read the learned

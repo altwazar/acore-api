@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strconv"
 
-	gendb "acore-api/db/gen/auth"
+	gendb "github.com/altwazar/acore-api/db/gen/auth"
 )
 
 // Account is the state of one acore_auth account: the columns the API shows and the ones

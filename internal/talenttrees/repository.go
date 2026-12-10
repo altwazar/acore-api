@@ -3,8 +3,8 @@ package talenttrees
 import (
 	"context"
 
-	gendb "acore-api/db/gen/talenttrees"
-	"acore-api/internal/catalog"
+	gendb "github.com/altwazar/acore-api/db/gen/talenttrees"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Rank is one filled rank of a node: the spell of that rank and its tooltip text

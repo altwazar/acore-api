@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // middlewareRouter mounts the middleware exactly as cmd/api/app.go does: first the engine,

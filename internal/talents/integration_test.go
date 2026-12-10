@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gendbcharacters "acore-api/db/gen/characters"
-	gendb "acore-api/db/gen/talents"
-	"acore-api/internal/characters"
-	"acore-api/internal/platform/httpx"
+	gendbcharacters "github.com/altwazar/acore-api/db/gen/characters"
+	gendb "github.com/altwazar/acore-api/db/gen/talents"
+	"github.com/altwazar/acore-api/internal/characters"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // Integration tests run against the seeded test database (make testdb + make seed);

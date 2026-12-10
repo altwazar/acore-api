@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gendbcharacters "acore-api/db/gen/characters"
-	"acore-api/internal/characters"
-	"acore-api/internal/platform/httpx"
+	gendbcharacters "github.com/altwazar/acore-api/db/gen/characters"
+	"github.com/altwazar/acore-api/internal/characters"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 func testLogger() *slog.Logger {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Default settings: without .env and environment variables we listen on localhost only.

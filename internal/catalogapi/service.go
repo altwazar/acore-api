@@ -1,7 +1,7 @@
 package catalogapi
 
 import (
-	"acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Service answers the reference dictionaries from internal/catalog. It is thin on

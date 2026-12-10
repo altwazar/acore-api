@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"acore-api/internal/catalog"
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // defaultPerPage is the page size when the request does not ask for one; it is a

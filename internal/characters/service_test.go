@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"acore-api/internal/catalog"
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/catalog"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // fakeRepository records the last call and answers with canned data; the service

@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	gendb "acore-api/db/gen/equipment"
-	"acore-api/internal/catalog"
+	gendb "github.com/altwazar/acore-api/db/gen/equipment"
+	"github.com/altwazar/acore-api/internal/catalog"
 )
 
 // Owner is the character an equipment answer belongs to.

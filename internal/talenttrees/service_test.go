@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	gendb "acore-api/db/gen/talenttrees"
+	gendb "github.com/altwazar/acore-api/db/gen/talenttrees"
 )
 
 // fakeRepository is the unit-test stand-in for the sqlc repository: rows in the

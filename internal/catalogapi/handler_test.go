@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"acore-api/internal/platform/httpx"
+	"github.com/altwazar/acore-api/internal/platform/httpx"
 )
 
 // handlerRouter mounts the feature the way app.go does, so the tests check the same
