@@ -16,24 +16,21 @@ on:
 permissions:
   contents: read
 
-env:
-  # The scan is about the toolchain the binary is built with: the standard library is part of
-  # the findings, so the scanner runs on the newest patched 1.27.x, the same release as the CI
-  # jobs. A note for local runs - govulncheck of a distribution build whose version is not a
-  # plain release (go1.27.3-X:..., as packaged by some distros) skips the stdlib scan and
-  # under-reports; this job uses the release from go-versions, where it is not skipped.
-  GO_VERSION: '1.27.5'
-
 jobs:
   govulncheck:
     name: govulncheck
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          # The scan is about the toolchain the binary is built with, so it uses the release
+          # go.mod names: the standard library is one of the modules govulncheck reports on.
+          # A caveat for local runs - a distribution build whose version is not a plain release
+          # (go1.27.4-X:..., as packaged by some distros) makes the scanner skip the standard
+          # library, so a local scan can report less than this job does.
+          go-version-file: go.mod
       # Not a project dependency: the tool is fetched on demand, exactly like the sqlc
       # generator in make sqlc, so go.mod stays clean.
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

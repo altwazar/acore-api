@@ -6,6 +6,11 @@ name: CI
 #
 # What stays local on purpose: dump-schema, schema, verify-schema and seed-gen need the
 # research database ($RESEARCH_DB_HOST), which is not a GitHub secret.
+#
+# The Go toolchain comes from the go directive of go.mod (setup-go, go-version-file), so every
+# job builds, tests and scans with the release the module declares. That directive is a floor
+# and it has to stay above the fixed release of any standard library finding: go 1.27.4 is
+# where GO-2026-6859, a crash of the HTTP/1 server in net/http, is fixed.
 
 on:
   pull_request:
@@ -21,12 +26,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The Go patch release the whole pipeline runs on. go.mod declares the floor (go 1.27.3),
-  # which is the oldest toolchain the code compiles with; the pipeline itself uses the newest
-  # 1.27.x, because the 1.27.3 standard library carries GO-2026-6859 (an HTTP/1 server crash
-  # in net/http, reachable from our net/http and gin calls) and that is fixed in go1.27.4.
-  # Bump this together with the security workflow's copy of it.
-  GO_VERSION: '1.27.5'
   # Credentials of the throwaway service container. The acore/acore pair is the fixture of
   # testdata/init/01-schemas.sql (SELECT-only), so none of this is a secret.
   CI_DB_ROOT_PASSWORD: ci-root-fixture
@@ -41,10 +40,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       - run: make lint
 
   test:
@@ -52,10 +51,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       # make test plus -race: the CI always runs the code under the race detector. The
       # integration tests skip themselves here, they need the database of the job below.
       - run: go test -count=1 -race ./...
@@ -65,10 +64,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       # Regenerates db/sqlc from the frozen db/schema and runs the generator; db/gen is
       # committed, so what the queries say has to be what the Go code says.
       - run: make sqlc
@@ -98,10 +97,10 @@ jobs:
         ports:
           - 3306:3306
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: go.mod
       # The chain of make testdb + make seed without podman: the five schemas and the
       # SELECT-only user, the frozen db/schema, then testdata/seed.
       - name: Load the schemas and the fixtures
