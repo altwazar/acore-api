@@ -4,6 +4,9 @@ openapi: 3.1.0
 info:
   title: acore-api
   version: 0.14.0
+  license:
+    name: GPL-2.0-or-later
+    url: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
   description: |
     REST API поверх баз WotLK-сервера на Azerothcore (схемы acore_auth, acore_characters,
     acore_playerbots, acore_world и справочная aowow). Чтение; доступ по Bearer-токену.
