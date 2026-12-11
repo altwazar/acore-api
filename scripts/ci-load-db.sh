@@ -22,7 +22,7 @@ HOST=${CI_DB_HOST:-127.0.0.1}
 PORT=${CI_DB_PORT:-3306}
 ROOT_USER=${CI_DB_ROOT_USER:-root}
 IMAGE=${IMAGE:-docker.io/library/mysql:8.4}
-: "${CI_DB_ROOT_PASSWORD:?CI_DB_ROOT_PASSWORD - пароль root тест-БД, только из окружения}"
+: "${CI_DB_ROOT_PASSWORD:?CI_DB_ROOT_PASSWORD - the root password of the test database, from the environment only}"
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 INIT_DIR=$ROOT/testdata/init
@@ -43,10 +43,10 @@ CLIENT=()
 if command -v "${MYSQL_BIN:-mysql}" >/dev/null 2>&1; then
   CLIENT=("${MYSQL_BIN:-mysql}")
 elif command -v docker >/dev/null 2>&1; then
-  log "mysql-клиента на хосте нет, беру его из образа $IMAGE"
+  log "no mysql client on the host, taking it from the $IMAGE image"
   CLIENT=(docker run --rm -i --network host -e MYSQL_PWD "$IMAGE" mysql)
 else
-  log "нужен mysql-клиент (\$MYSQL_BIN) или docker, чтобы его взять из образа"
+  log "a mysql client (\$MYSQL_BIN) is needed, or docker to take it from the image"
   exit 1
 fi
 
@@ -67,21 +67,21 @@ wait_ready() {
   local left=$limit
   while [ $left -gt 0 ]; do
     if as_root -N -e 'SELECT 1' >/dev/null 2>&1; then
-      log "mysql готов на $HOST:$PORT"
+      log "mysql is ready on $HOST:$PORT"
       return 0
     fi
     sleep 2
     left=$((left - 2))
   done
-  log "mysql не готов за ${limit}s на $HOST:$PORT"
+  log "mysql did not become ready in ${limit}s on $HOST:$PORT"
   return 1
 }
 
 # apply <file> pipes one SQL file through the client.
 apply() {
-  log "загружаю $(basename -- "$1")"
+  log "loading $(basename -- "$1")"
   if ! as_root < "$1"; then
-    log "не удалось применить $(basename -- "$1")"
+    log "failed to apply $(basename -- "$1")"
     return 1
   fi
 }
@@ -102,30 +102,30 @@ table_count() {
 
 wait_ready
 
-log "схемы и пользователь: testdata/init"
+log "schemas and user: testdata/init"
 apply "$INIT_DIR/01-schemas.sql"
 
 # FOREIGN_KEY_CHECKS=0: the snapshot keeps the creation order of the production mysqldump.
 # TIME_ZONE='+00:00': the snapshot renders timestamp defaults in UTC (that is how the dump
 # was taken), and loading them in another zone would store different instants. The same two
 # settings scripts/testdb.sh uses.
-log "структура: db/schema (${#SCHEMAS[@]} файлов, $(expected_tables) таблиц)"
+log "structure: db/schema (${#SCHEMAS[@]} files, $(expected_tables) tables)"
 shopt -s nullglob
 schema_files=("$SCHEMA_DIR"/*.sql)
 if [ ${#schema_files[@]} -eq 0 ]; then
-  log "в $SCHEMA_DIR нет файлов - останутся только пустые схемы"
+  log "$SCHEMA_DIR holds no files - only the empty schemas will remain"
   exit 1
 fi
 for file in "${schema_files[@]}"; do
-  log "загружаю $(basename -- "$file")"
+  log "loading $(basename -- "$file")"
   if ! { echo 'SET SESSION time_zone = "+00:00"; SET FOREIGN_KEY_CHECKS = 0;'; cat "$file"; echo 'SET FOREIGN_KEY_CHECKS = 1;'; } \
       | as_root; then
-    log "не удалось применить $(basename -- "$file")"
+    log "failed to apply $(basename -- "$file")"
     exit 1
   fi
 done
 
-log "сиды: testdata/seed"
+log "seeds: testdata/seed"
 for file in "$SEED_DIR"/*.sql; do
   # The seed files pin their own session (SET NAMES utf8mb4, time_zone '+00:00'), so they go
   # through the client as they are.
@@ -137,21 +137,21 @@ done
 # integration tests would then fail for the wrong reason.
 loaded=$(table_count)
 if [ "$loaded" -ne "$(expected_tables)" ]; then
-  log "загружено $loaded таблиц, в db/schema $(expected_tables) - загрузка прервалась"
+  log "$loaded tables were loaded, db/schema has $(expected_tables) - the load stopped halfway"
   exit 1
 fi
-log "таблиц: $loaded (совпадает с db/schema)"
+log "tables: $loaded (matches db/schema)"
 
 for schema in "${SCHEMAS[@]}"; do
   as_root -N -e "SELECT 1 FROM information_schema.tables WHERE table_schema='$schema' LIMIT 1" >/dev/null \
-    || { log "схема $schema пуста"; exit 1; }
+    || { log "schema $schema is empty"; exit 1; }
 done
 
-characters=$(client acore acore -N -e 'SELECT COUNT(*) FROM acore_characters.characters' 2>/dev/null || echo 'нет доступа')
-if [ "$characters" = "нет доступа" ]; then
-  log "пользователь acore не читает acore_characters - тесты API упадут на правах"
+characters=$(client acore acore -N -e 'SELECT COUNT(*) FROM acore_characters.characters' 2>/dev/null || echo 'no access')
+if [ "$characters" = "no access" ]; then
+  log "the acore user cannot read acore_characters - the API tests will fail on permissions"
   exit 1
 fi
-log "acore (только SELECT) читает базу: персонажей $characters"
+log "acore (SELECT only) reads the database: characters $characters"
 
-log "готово"
+log "done"

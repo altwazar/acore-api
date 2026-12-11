@@ -14,19 +14,19 @@ SEED_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/testdata/seed
 log() { echo "seed: $*" >&2; }
 
 if [ -z "$(podman ps -q --filter name="^${CONTAINER}$")" ]; then
-  log "сначала поднимите базу: make testdb"
+  log "start the database first: make testdb"
   exit 1
 fi
 
 shopt -s nullglob
 files=("${SEED_DIR}"/*.sql)
 if [ ${#files[@]} -eq 0 ]; then
-  log "нет файлов в ${SEED_DIR} — сидов пока нет"
+  log "no files in ${SEED_DIR} - there are no seeds yet"
   exit 0
 fi
 
 for file in "${files[@]}"; do
-  log "загружаю $(basename -- "$file")"
+  log "loading $(basename -- "$file")"
   podman exec -i "$CONTAINER" mysql -u root -p"$ROOT_PASSWORD" < "$file"
 done
-log "готово"
+log "done"

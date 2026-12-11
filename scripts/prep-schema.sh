@@ -22,7 +22,7 @@ OUT_DIR=$ROOT/db/schema
 log() { echo "prep-schema: $*" >&2; }
 
 if [ ! -f "$SRC_DIR/defaults.tsv" ]; then
-  log "нет $SRC_DIR/defaults.tsv - сначала ./scripts/dump-schema.sh (нужны переменные RESEARCH_DB_*)"
+  log "$SRC_DIR/defaults.tsv is missing - run ./scripts/dump-schema.sh first (the RESEARCH_DB_* variables are needed)"
   exit 1
 fi
 
@@ -38,7 +38,7 @@ done < "$SRC_DIR/defaults.tsv"
 for src in "$SRC_DIR"/*.sql; do
   schema=$(basename -- "$src" .sql)
   if [ -z "${schema_charset[$schema]:-}" ]; then
-    log "в defaults.tsv нет defaults для схемы $schema"
+    log "defaults.tsv has no defaults for schema $schema"
     exit 1
   fi
 
@@ -69,10 +69,10 @@ for src in "$SRC_DIR"/*.sql; do
   tables=$(grep -c "^CREATE TABLE \`$schema\`\.\`" "$OUT_DIR/$schema.sql" || true)
   src_tables=$(grep -c '^CREATE TABLE `' "$src")
   if [ "$tables" -ne "$src_tables" ]; then
-    log "$schema: в дампе $src_tables таблиц, в db/schema только $tables - парсер блока ошибся"
+    log "$schema: the dump has $src_tables tables, db/schema only $tables - the block parser was wrong"
     exit 1
   fi
-  log "$schema: $tables таблиц -> db/schema/$schema.sql"
+  log "$schema: $tables tables -> db/schema/$schema.sql"
 done
 
-log "готово: $OUT_DIR"
+log "done: $OUT_DIR"

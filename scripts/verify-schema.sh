@@ -18,10 +18,10 @@ IMAGE=${IMAGE:-docker.io/library/mysql:8.4}
 CONTAINER=${TEST_DB_CONTAINER:-${DB_CONTAINER_NAME:-acore-api-testdb}}
 ROOT_PASSWORD=${DB_ROOT_PASSWORD:-acore}
 
-: "${RESEARCH_DB_HOST:?RESEARCH_DB_HOST - адрес боевого MySQL (см. план этапа)}"
+: "${RESEARCH_DB_HOST:?RESEARCH_DB_HOST - the address of the production MySQL (see the stage plan)}"
 : "${RESEARCH_DB_PORT:=3306}"
-: "${RESEARCH_DB_USER:?RESEARCH_DB_USER - пользователь исследования, только SELECT}"
-: "${RESEARCH_DB_PASSWORD:?RESEARCH_DB_PASSWORD - его пароль, из окружения, не из репозитория}"
+: "${RESEARCH_DB_USER:?RESEARCH_DB_USER - the research user, SELECT only}"
+: "${RESEARCH_DB_PASSWORD:?RESEARCH_DB_PASSWORD - its password, from the environment, not from the repository}"
 
 SCHEMAS=(acore_auth acore_characters acore_playerbots acore_world aowow)
 WORK=$(TMPDIR=/tmp/opencode mktemp -d)
@@ -110,15 +110,15 @@ normalize() {
 
 failures=0
 
-log "сверяю структуру из $CONTAINER с боевой $RESEARCH_DB_HOST:$RESEARCH_DB_PORT"
+log "comparing the structure of $CONTAINER with the production $RESEARCH_DB_HOST:$RESEARCH_DB_PORT"
 
 for schema in "${SCHEMAS[@]}"; do
   production_dump "$schema" | normalize > "$WORK/$schema.production.sql"
   test_dump "$schema" | normalize > "$WORK/$schema.test.sql"
   if diff -u "$WORK/$schema.production.sql" "$WORK/$schema.test.sql" > "$WORK/$schema.diff"; then
-    log "$schema: DDL совпадает ($(grep -c '^CREATE TABLE' "$WORK/$schema.test.sql") таблиц)"
+    log "$schema: the DDL matches ($(grep -c '^CREATE TABLE' "$WORK/$schema.test.sql") tables)"
   else
-    log "$schema: РАЗЛИЧИЯ В DDL, первые строки diff:"
+    log "$schema: the DDL DIFFERS, first lines of the diff:"
     head -40 "$WORK/$schema.diff" >&2
     failures=$((failures + 1))
   fi
@@ -127,16 +127,16 @@ done
 production_sql -N -e "$meta_query" | sort > "$WORK/meta.production"
 test_sql -N -e "$meta_query" | sort > "$WORK/meta.test"
 if diff -u "$WORK/meta.production" "$WORK/meta.test" > "$WORK/meta.diff"; then
-  log "fingerprints information_schema совпадают"
+  log "the information_schema fingerprints match"
 else
-  log "РАЗЛИЧИЯ В information_schema:"
+  log "the information_schema DIFFERS:"
   head -40 "$WORK/meta.diff" >&2
   failures=$((failures + 1))
 fi
 
 if [ "$failures" -gt 0 ]; then
-  log "сверка не пройдена ($failures блоков), материалы: $WORK"
+  log "the comparison failed ($failures blocks), material: $WORK"
   exit 1
 fi
 
-log "структура тест-БД полностью совпадает с боевой; материалы сверки: $WORK"
+log "the test database structure matches the production one exactly; comparison material: $WORK"

@@ -74,7 +74,7 @@ jobs:
       - name: db/gen, go.mod and go.sum must be committed as generated
         run: |
           if ! git diff --exit-code db/gen go.mod go.sum; then
-            echo '::error::db/gen разошёлся с db/queries — запустите make sqlc и закоммитьте результат'
+            echo '::error::db/gen drifted from db/queries - run make sqlc and commit the result'
             git diff --stat db/gen
             exit 1
           fi

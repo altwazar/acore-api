@@ -29,7 +29,7 @@ show() {
 # middleware, not the answer of the feature.
 shownotoken() {
   local method=$1 path=$2
-  printf '\n%s %s  (без токена)\n' "$method" "$path"
+  printf '\n%s %s  (without a token)\n' "$method" "$path"
   curl -sS -i -X "$method" "$BASE$path" | sed -e 's/\r$//'
 }
 
@@ -47,7 +47,7 @@ postlogin() {
   [[ -n $token ]] && TOKEN=$token
 }
 
-echo "проверяю $BASE"
+echo "checking $BASE"
 show GET /healthz
 show GET /readyz
 
@@ -64,7 +64,7 @@ show GET /readyz
 shownotoken GET '/api/v1/auth/me'
 shownotoken GET '/api/v1/characters?perPage=1'
 postlogin '{"username":"TESTUSER","password":"passuser"}'
-printf '\nтокен получен: %s...\n' "${TOKEN:0:24}"
+printf '\ntoken received: %s...\n' "${TOKEN:0:24}"
 
 # The token names its account, and the card is read from the row again: gmlevel and locale of
 # the fixture, no salt, no verifier, no mail (discovery/endpoint/api/v1/auth/README.md).
@@ -87,10 +87,10 @@ postlogin "{\"username\":\"$(printf 'A%.0s' {1..33})\",\"password\":\"x\"}"
 # A token the API did not sign - here a correctly shaped one with a foreign signature - is a
 # 401 with the challenge header, and so is a token of another issuer or an expired one: the
 # detail text says which.
-printf '\nGET /api/v1/auth/me  (чужой токен)\n'
+printf '\nGET /api/v1/auth/me  (a foreign token)\n'
 curl -sS -i "$BASE/api/v1/auth/me" -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5MDAxIiwiaXNzIjoiYWNvcmUtYXBpIn0.tV2gX4Y1lP1lQ0Yy0m0fM0m0m0m0m0m0m0m0m0m0m0M' \
   | sed -e 's/\r$//'
-printf '\nGET /api/v1/auth/me  (схема не Bearer)\n'
+printf '\nGET /api/v1/auth/me  (a scheme that is not Bearer)\n'
 curl -sS -i "$BASE/api/v1/auth/me" -H 'Authorization: Basic dGVzdHVzZXI6cGFzc3VzZXI=' | sed -e 's/\r$//'
 
 # The throttle is not probed by default: exceeding API_AUTH_LOGIN_RATE means spending the whole
@@ -99,7 +99,7 @@ curl -sS -i "$BASE/api/v1/auth/me" -H 'Authorization: Basic dGVzdHVzZXI6cGFzc3Vz
 # address (API_AUTH_LOGIN_RATE is shared by the address and the name), so the 429 arrives before
 # the eleventh call here; what matters is that it arrives with Retry-After.
 if [[ ${THROTTLE:-} == 1 ]]; then
-  printf '\nPOST %s  (одиннадцать попыток на TESTUSER)\n' "$TOKENPATH"
+  printf '\nPOST %s  (eleven attempts for TESTUSER)\n' "$TOKENPATH"
   for _ in 1 2 3 4 5 6 7 8 9 10 11; do
     code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$BASE$TOKENPATH" \
       -H 'Content-Type: application/json' -d '{"username":"TESTUSER","password":"wrongpass"}')
@@ -250,7 +250,7 @@ shownotoken GET '/api/v1/catalog/talent-trees?class=2'
 # With spellData a class answers ~160 KB, so the paladin probe prints the meta line and
 # two fragments instead of the whole body: the template rank text of Divine Favor (20216)
 # and its spellData entry - the stored -1 offsets and the resolved effect radius.
-printf '\nGET /api/v1/catalog/talent-trees?class=2  (показаны meta и фрагменты)\n'
+printf '\nGET /api/v1/catalog/talent-trees?class=2  (meta and the fragments are shown)\n'
 curl -sS "$BASE/api/v1/catalog/talent-trees?class=2" | sed -n 's/.*"meta":\({[^}]*}\).*/\1/p'
 curl -sS "$BASE/api/v1/catalog/talent-trees?class=2" | grep -o '"spellId":20216,"description":"[^"]*"'
 curl -sS "$BASE/api/v1/catalog/talent-trees?class=2" | grep -o '"20216":{[^}]*"effects":\[[^]]*\]\}'
@@ -259,7 +259,7 @@ show GET '/api/v1/catalog/talent-trees?class=99'
 show GET '/api/v1/catalog/talent-trees?locale=xxYY'
 # Without ?class= the answer is all thirty class trees and ~2 600 spellData spells
 # (~1.7 MB), so only the meta and the tree ids are printed here.
-printf '\nGET /api/v1/catalog/talent-trees  (все деревья, показаны meta и treeId)\n'
+printf '\nGET /api/v1/catalog/talent-trees  (every tree, meta and treeId are shown)\n'
 curl -sS "$BASE/api/v1/catalog/talent-trees" | sed -n 's/.*"meta":\({[^}]*}\).*/\1/p'
 curl -sS "$BASE/api/v1/catalog/talent-trees" | grep -o '"treeId":[0-9]*' | tr '\n' ' '; printf '\n'
 

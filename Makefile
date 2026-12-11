@@ -49,9 +49,9 @@ vet:
 # tidying (jwt and limiter both did).
 lint: vet
 	@out=$$(gofmt -l .); \
-	if [ -n "$$out" ]; then echo "gofmt нужны правки:"; echo "$$out"; exit 1; fi
+	if [ -n "$$out" ]; then echo "gofmt wants changes:"; echo "$$out"; exit 1; fi
 	@tidy=$$(go mod tidy -diff); \
-	if [ -n "$$tidy" ]; then echo "go.mod не прибран, запусти go mod tidy:"; echo "$$tidy"; exit 1; fi
+	if [ -n "$$tidy" ]; then echo "go.mod is not tidy, run go mod tidy:"; echo "$$tidy"; exit 1; fi
 
 test:
 	$(GO) test ./...
@@ -97,7 +97,7 @@ verify-schema:
 # itself: integration tests only make sense while acore-api-testdb is running.
 test-integration:
 	@test -n "$$(podman ps -q --filter name=^$(DB_CONTAINER_NAME)$$ --filter status=running)" \
-		|| { echo "нужен запущенный testdb: make testdb"; exit 1; }
+		|| { echo "a running testdb is required: make testdb"; exit 1; }
 	@TEST_DB_HOST=$(TEST_DB_HOST) TEST_DB_PORT=$(DB_TEST_PORT) TEST_DB_USER=$(TEST_DB_USER) \
 	TEST_DB_PASSWORD=$(TEST_DB_PASSWORD) \
 	$(GO) test -count=1 -run 'Integration' ./...

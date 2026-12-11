@@ -50,13 +50,13 @@ wait_ready() {
   local left=$limit
   while [ $left -gt 0 ]; do
     if running && ready; then
-      log "mysql готов на 127.0.0.1:${PORT}"
+      log "mysql is ready on 127.0.0.1:${PORT}"
       return 0
     fi
     sleep 2
     left=$((left - 2))
   done
-  log "mysql не готов за ${limit}s, последние строки журнала:"
+  log "mysql did not become ready in ${limit}s, the last log lines:"
   podman logs --tail=20 "$CONTAINER" >&2 || true
   return 1
 }
@@ -86,21 +86,21 @@ apply_schema() {
   local filled
   filled=$(schemas_with_tables) || true
   if [ "${filled:-0}" -ge "${#SCHEMAS[@]}" ]; then
-    log "структура уже в томе ($(table_count) таблиц), db/schema пропускаю"
+    log "the structure is already in the volume ($(table_count) tables), skipping db/schema"
     return 0
   fi
   if [ "${filled:-0}" -gt 0 ]; then
-    log "в томе только $filled схем из ${#SCHEMAS[@]} - догружаю db/schema"
+    log "the volume holds only $filled of the ${#SCHEMAS[@]} schemas - loading db/schema"
   fi
 
   shopt -s nullglob
   local files=("$SCHEMA_DIR"/*.sql)
   if [ ${#files[@]} -eq 0 ]; then
-    log "нет файлов в $SCHEMA_DIR - останутся только пустые схемы из testdata/init"
+    log "$SCHEMA_DIR holds no files - only the empty schemas of testdata/init will remain"
     return 0
   fi
 
-  log "применяю структуру тест-БД из db/schema (${#files[@]} файлов)"
+  log "applying the test database structure from db/schema (${#files[@]} files)"
   for file in "${files[@]}"; do
     # FOREIGN_KEY_CHECKS=0: the dump keeps the creation order of the production mysqldump,
     # and db/schema itself is pure DDL without SET wrappers (convenient for sqlc).
@@ -108,27 +108,27 @@ apply_schema() {
     # in UTC); loading them in the container's local time would shift the stored defaults.
     if ! { echo 'SET SESSION time_zone = "+00:00"; SET FOREIGN_KEY_CHECKS = 0;'; cat "$file"; echo 'SET FOREIGN_KEY_CHECKS = 1;'; } \
         | podman exec -i "$CONTAINER" mysql -u root -p"$ROOT_PASSWORD"; then
-      log "не удалось применить $(basename -- "$file"); пересоздайте том: make testdb-reset"
+      log "failed to apply $(basename -- "$file"); recreate the volume: make testdb-reset"
       return 1
     fi
   done
-  log "структура загружена, таблиц: $(table_count)"
+  log "structure loaded, tables: $(table_count)"
 }
 
 start() {
   if running && ready; then
-    log "уже работает: ${CONTAINER} (127.0.0.1:${PORT})"
+    log "already running: ${CONTAINER} (127.0.0.1:${PORT})"
     return 0
   fi
 
   # An old container with the same name may hold the port and an outdated set of
   # parameters, so it is replaced. The volume is not touched.
   if exists; then
-    log "переиспользую контейнер ${CONTAINER}"
+    log "reusing the container ${CONTAINER}"
     podman rm -f "$CONTAINER" >/dev/null
   fi
 
-  log "поднимаю ${IMAGE} на 127.0.0.1:${PORT}"
+  log "starting ${IMAGE} on 127.0.0.1:${PORT}"
   podman run -d --name "$CONTAINER" \
     --publish "127.0.0.1:${PORT}:3306" \
     --env MYSQL_ROOT_PASSWORD="$ROOT_PASSWORD" \
@@ -148,37 +148,37 @@ start() {
 stop() {
   if exists; then
     podman stop "$CONTAINER" >/dev/null
-    log "остановлен ${CONTAINER}, данные в томе ${VOLUME}"
+    log "${CONTAINER} stopped, the data stays in the volume ${VOLUME}"
   else
-    log "контейнера ${CONTAINER} нет"
+    log "there is no container ${CONTAINER}"
   fi
 }
 
 reset() {
   if exists; then
     podman rm -f "$CONTAINER" >/dev/null
-    log "контейнер ${CONTAINER} удалён"
+    log "the container ${CONTAINER} is removed"
   fi
   if podman volume exists "$VOLUME"; then
     podman volume rm "$VOLUME" >/dev/null
-    log "том ${VOLUME} удалён"
+    log "the volume ${VOLUME} is removed"
   fi
 }
 
 status() {
   if running; then
-    log "работает: ${CONTAINER} 127.0.0.1:${PORT}"
+    log "running: ${CONTAINER} 127.0.0.1:${PORT}"
     podman ps --filter name="^${CONTAINER}$" --format '{{.Status}}  {{.Ports}}'
   elif exists; then
-    log "остановлен: ${CONTAINER}"
+    log "stopped: ${CONTAINER}"
   else
-    log "не создан: ${CONTAINER}"
+    log "not created: ${CONTAINER}"
     return 1
   fi
 }
 
 shell() {
-  running || { log "сначала make testdb"; exit 1; }
+  running || { log "run make testdb first"; exit 1; }
   podman exec -it "$CONTAINER" mysql -u root -p"$ROOT_PASSWORD"
 }
 
@@ -188,5 +188,5 @@ case ${1:-start} in
   reset)  reset ;;
   status) status ;;
   exec)   shell ;;
-  *)      echo "использование: $0 {start|stop|reset|status|exec}" >&2; exit 2 ;;
+  *)      echo "usage: $0 {start|stop|reset|status|exec}" >&2; exit 2 ;;
 esac

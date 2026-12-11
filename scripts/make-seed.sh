@@ -32,10 +32,10 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 SEED_DIR=$ROOT/testdata/seed
 MANIFEST=$SEED_DIR/manifest.tsv
 
-: "${RESEARCH_DB_HOST:?RESEARCH_DB_HOST - адрес боевого MySQL (см. план этапа)}"
+: "${RESEARCH_DB_HOST:?RESEARCH_DB_HOST - the address of the production MySQL (see the stage plan)}"
 : "${RESEARCH_DB_PORT:=3306}"
-: "${RESEARCH_DB_USER:?RESEARCH_DB_USER - пользователь исследования, только SELECT}"
-: "${RESEARCH_DB_PASSWORD:?RESEARCH_DB_PASSWORD - его пароль, из окружения, не из репозитория}"
+: "${RESEARCH_DB_USER:?RESEARCH_DB_USER - the research user, SELECT only}"
+: "${RESEARCH_DB_PASSWORD:?RESEARCH_DB_PASSWORD - its password, from the environment, not from the repository}"
 
 log() { echo "make-seed: $*" >&2; }
 die() { log "$*"; exit 1; }
@@ -50,7 +50,7 @@ mysql_query() {
 
 # ------------------------------------------------------------------ the selection
 
-[ -f "$MANIFEST" ] || die "нет манифеста $MANIFEST"
+[ -f "$MANIFEST" ] || die "there is no manifest $MANIFEST"
 
 CHAR_IDS=()
 EXTRA_ACCOUNT_IDS=()
@@ -59,10 +59,10 @@ while IFS=$'\t' read -r kind id _; do
     ''|'#'*) continue ;;
     character) CHAR_IDS+=("$id") ;;
     account) EXTRA_ACCOUNT_IDS+=("$id") ;;
-    *) die "манифест: неизвестный kind '$kind' (строка '$kind $id')" ;;
+    *) die "manifest: unknown kind '$kind' (line '$kind $id')" ;;
   esac
 done < <(grep -v '^[[:space:]]*#' "$MANIFEST")
-[ ${#CHAR_IDS[@]} -gt 0 ] || die "в манифесте нет ни одной строки character"
+[ ${#CHAR_IDS[@]} -gt 0 ] || die "the manifest holds not a single character row"
 
 ids_of() { local IFS=,; echo "${*}"; }
 # join_by_comma "a" "b" -> "a, b" (used for the SQL column and select lists)
@@ -96,14 +96,14 @@ SELECT arenaTeamId FROM acore_characters.arena_team WHERE captainGuid IN ($CHAR_
 UNION
 SELECT arenaTeamId FROM acore_characters.arena_team_member WHERE guid IN ($CHAR_IN)
 ORDER BY 1;")
-[ ${#ACCOUNTS[@]} -gt 0 ] || die "боевая база не вернула аккаунтов для выбранных персонажей"
+[ ${#ACCOUNTS[@]} -gt 0 ] || die "the production database returned no accounts for the chosen characters"
 ACCOUNT_IN=$(ids_of "${ACCOUNTS[@]}")
 GUILD_IN=0
 [ ${#GUILDS[@]} -gt 0 ] && GUILD_IN=$(ids_of "${GUILDS[@]}")
 TEAM_IN=0
 [ ${#TEAMS[@]} -gt 0 ] && TEAM_IN=$(ids_of "${TEAMS[@]}")
 
-log "персонажей ${#CHAR_IDS[@]}, аккаунтов ${#ACCOUNTS[@]}, гильдий ${#GUILDS[@]}, команд ${#TEAMS[@]}"
+log "characters ${#CHAR_IDS[@]}, accounts ${#ACCOUNTS[@]}, guilds ${#GUILDS[@]}, teams ${#TEAMS[@]}"
 
 # ------------------------------------------------------------------ export
 
@@ -188,16 +188,16 @@ BEGIN {
       # two - is doubled for the SQL literal, which the client reads back as one. UTF-8
       # text bytes are >= 0x80 and pass through untouched.
       if (v ~ /[\001-\011\013-\037\177]/) {
-        printf "нельзя корректно экранировать значение: %s\n", $0 > "/dev/stderr"
+        printf "the value cannot be escaped properly: %s\n", $0 > "/dev/stderr"
         exit 3
       }
       if ((kind[i] == "n" || kind[i] == "N") && v != "NULL" && v !~ /^-?[0-9]+(\.[0-9]+)?$/) {
-        printf "колонка %s: ожидалось число, получено: %s\n", e[i], $0 > "/dev/stderr"
+        printf "column %s: expected a number, got: %s\n", e[i], $0 > "/dev/stderr"
         exit 3
       }
       if (v == "NULL") {
         if (kind[i] != "N" && kind[i] != "Q") {
-          printf "колонка %s не может быть NULL: %s\n", e[i], $0 > "/dev/stderr"
+          printf "column %s cannot be NULL: %s\n", e[i], $0 > "/dev/stderr"
           exit 3
         }
       } else if (kind[i] == "n" || kind[i] == "N") {
@@ -247,7 +247,7 @@ export_table() {
     if [ "${entry#*:*:}" != "$entry" ]; then expr=${entry#*:*:}; fi
     cols+=("\`$col\`")
     if [ "$kind" = "c" ]; then
-      [ -n "$expr" ] || die "$table: колонка $col типа c без константы"
+      [ -n "$expr" ] || die "$table: column $col of kind c has no constant"
     elif [ -n "$expr" ]; then
       selects+=("$expr")
     else
@@ -273,10 +273,10 @@ export_table() {
   # counted out of the file before comparing it with the source.
   extra_rows=$(printf '%s' "$extra" | tr ';' '\n' | grep -c '[^[:space:]]' || true)
   got=$(grep -c '^INSERT INTO' "$file.partial" || true)
-  [ "$got" = "$((want + extra_rows))" ] || { rm -f "$file.partial"; die "$table: выгружено $got строк (включая $extra_rows синтетических), в боевой $want"; }
-  [ "$got" -gt 0 ] || { rm -f "$file.partial"; die "$table: в выборке нет ни одной строки"; }
+  [ "$got" = "$((want + extra_rows))" ] || { rm -f "$file.partial"; die "$table: dumped $got rows (including $extra_rows synthetic ones), the production database has $want"; }
+  [ "$got" -gt 0 ] || { rm -f "$file.partial"; die "$table: the selection holds not a single row"; }
   mv "$file.partial" "$file"
-  log "  $(basename -- "$file"): $got строк"
+  log "  $(basename -- "$file"): $got rows"
 }
 
 cd "$SEED_DIR"
@@ -535,10 +535,10 @@ WITH RECURSIVE refs AS (
 )
 SELECT DISTINCT CAST(SUBSTRING(tok, 2) AS UNSIGNED) AS rid
   FROM refs WHERE tok IS NOT NULL ORDER BY rid;")
-[ ${#REF_SPELL_IDS[@]} -gt 0 ] || die "боевая база не вернула ни одной \$NNNN-ссылки в описаниях ранков"
+[ ${#REF_SPELL_IDS[@]} -gt 0 ] || die "the production database returned no \$NNNN reference in the rank descriptions"
 REF_IN=$(ids_of "${REF_SPELL_IDS[@]}")
 SPELLSET="SELECT spell FROM aowow.aowow_talents UNION SELECT id FROM aowow.dbc_spell WHERE id IN ($REF_IN)"
-log "замыкание токенов: ссылок ${#REF_SPELL_IDS[@]}"
+log "closing the tokens: ${#REF_SPELL_IDS[@]} references"
 
 # 27 carries the node texts and the substitution data: the 2310 rank spells of the whole
 # talent catalogue plus the closure spells (2695 rows), with the columns the endpoints read
@@ -579,4 +579,4 @@ export_table 29-aowow-spellradius.sql aowow dbc_spellradius \
           UNION SELECT effect3RadiusId FROM aowow.dbc_spell WHERE id IN ($SPELLSET) AND effect3RadiusId <> 0)" \
   "id"
 
-log "готово: $SEED_DIR"
+log "done: $SEED_DIR"

@@ -19,10 +19,10 @@ IMAGE=${IMAGE:-docker.io/library/mysql:8.4}
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OUT_DIR=$ROOT/discovery/schema
 
-: "${RESEARCH_DB_HOST:?RESEARCH_DB_HOST - адрес боевого MySQL (см. план этапа)}"
+: "${RESEARCH_DB_HOST:?RESEARCH_DB_HOST - the address of the production MySQL (see the stage plan)}"
 : "${RESEARCH_DB_PORT:=3306}"
-: "${RESEARCH_DB_USER:?RESEARCH_DB_USER - пользователь исследования, только SELECT}"
-: "${RESEARCH_DB_PASSWORD:?RESEARCH_DB_PASSWORD - его пароль, из окружения, не из репозитория}"
+: "${RESEARCH_DB_USER:?RESEARCH_DB_USER - the research user, SELECT only}"
+: "${RESEARCH_DB_PASSWORD:?RESEARCH_DB_PASSWORD - its password, from the environment, not from the repository}"
 
 # The canonical schemas of internal/platform/db.Schemas.
 SCHEMAS=(acore_auth acore_characters acore_playerbots acore_world aowow)
@@ -48,18 +48,18 @@ FROM information_schema.schemata
 WHERE schema_name IN ($in_list)
 ORDER BY schema_name;" > "$OUT_DIR/defaults.tsv"
 if [ "$(wc -l < "$OUT_DIR/defaults.tsv")" -ne "${#SCHEMAS[@]}" ]; then
-  log "боевая база не отдала defaults для всех пяти схем"
+  log "the production database did not give the defaults of all five schemas"
   exit 1
 fi
 
 for schema in "${SCHEMAS[@]}"; do
-  log "дампаю структуру $schema"
+  log "dumping the structure of $schema"
   podman run --rm -e MYSQL_PWD="$RESEARCH_DB_PASSWORD" "$IMAGE" \
     mysqldump -h "$RESEARCH_DB_HOST" -P "$RESEARCH_DB_PORT" -u "$RESEARCH_DB_USER" \
     --no-data --skip-lock-tables --no-tablespaces "$schema" > "$OUT_DIR/$schema.sql"
   tables=$(grep -c '^DROP TABLE IF EXISTS' "$OUT_DIR/$schema.sql" || true)
-  log "$schema: $tables таблиц"
-  [ "$tables" -gt 0 ] || { log "в дампе $schema нет ни одной таблицы, что-то не так"; exit 1; }
+  log "$schema: $tables tables"
+  [ "$tables" -gt 0 ] || { log "the dump of $schema holds not a single table, something is wrong"; exit 1; }
 done
 
 # The structure is tables only: no views, procedures or functions. The check protects
@@ -70,8 +70,8 @@ SELECT (SELECT COUNT(*) FROM information_schema.tables
      + (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema IN ($in_list))
      + (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema IN ($in_list));")
 if [ "$others" != "0" ]; then
-  log "в боевой базе появились представления или подпрограммы ($others) - их нужно добавить в дамп"
+  log "the production database has views or routines ($others) - they have to join the dump"
   exit 1
 fi
 
-log "готово: $OUT_DIR"
+log "done: $OUT_DIR"

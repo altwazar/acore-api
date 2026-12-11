@@ -30,7 +30,7 @@ OUT=db/sqlc
 # The list grows by one name when a feature starts reading another reference table.
 AOWOW_TABLES="aowow_achievement aowow_talents aowow_itemenchantment aowow_itemrandomenchant aowow_itemset dbc_itemdisplayinfo dbc_spellduration dbc_spellradius dbc_talent dbc_talenttab dbc_spellicon dbc_spell"
 
-echo "строю подмножество схем для sqlc: $SRC -> $OUT"
+echo "building the schema subset for sqlc: $SRC -> $OUT"
 mkdir -p "$OUT"
 
 for f in "$SRC"/*.sql; do
@@ -69,7 +69,7 @@ for f in "$SRC"/*.sql; do
       { print }
     ' "$f" > "$OUT/$name"
   fi
-  echo "  $OUT/$name ($(grep -c '^CREATE TABLE' "$OUT/$name") таблиц)"
+  echo "  $OUT/$name ($(grep -c '^CREATE TABLE' "$OUT/$name") tables)"
 done
 
 # The README of the generated subset documents the tooling next to the generated SQL, so it
@@ -92,4 +92,4 @@ would give a models.go that does not compile. The DDL of the tables that are kep
 byte-for-byte copy.
 HDR
 
-echo "готово"
+echo "done"
