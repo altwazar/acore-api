@@ -214,12 +214,16 @@ secret is involved, and the login the smoke check performs uses the fixture acco
 `.github/workflows/security.yml` runs `govulncheck` on push, on pull requests and once a week: a CVE
 in a dependency reports itself without being a required check, so it cannot block a pull request.
 
-Both workflows install Go from `go-version-file: go.mod`, so a job builds, tests and scans with the
-release the module names. The `go` directive is a floor and it must stay above the release where a
-standard library finding is fixed: `go 1.27.4` is where GO-2026-6859, a crash of the HTTP/1 server
-in `net/http`, is fixed. Run `govulncheck` under a released Go: a distribution build whose version
+Both workflows install Go from `env.GO_VERSION` (`1.27.5`) rather than from `go.mod`. The `go`
+directive of `go.mod` (`1.27.4`) is the floor the code compiles with - it is the release where
+GO-2026-6859, a crash of the HTTP/1 server in `net/http`, is fixed - while the pipeline builds,
+tests and scans on the newest patch release of the 1.27 branch: the standard library of 1.27.4
+still carries GO-2026-7052 (`net/http/httputil`) and GO-2026-7038 (`encoding/json`), both reachable
+from this project and both fixed in go1.27.5. Raising the floor instead would break local builds -
+the development toolchain is a distribution build whose `GOTOOLCHAIN` is compiled in as `local`, so
+it refuses a newer floor. Run `govulncheck` under a released Go: a distribution build whose version
 is not a plain release (`go1.27.4-X:...`) makes the scanner skip the standard library and report
-fewer findings than there are - `GOTOOLCHAIN=go1.27.4` is enough for a comparable local scan.
+fewer findings than there are - `GOTOOLCHAIN=go1.27.5` gives a comparable scan.
 
 `make dump-schema`, `make schema`, `make verify-schema` and `make seed-gen` stay local: they need
 `$RESEARCH_DB_HOST`, research access to the production database, which is not stored on GitHub.
