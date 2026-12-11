@@ -14,7 +14,7 @@ info:
     General rules (AGENTS.md):
     - a successful response is `{"data": ..., "meta": {...}}`, for lists meta describes the page served;
     - errors are RFC 9457 in `application/problem+json`, `detail` is in English (it is contract
-      text, the API client reads it; process output stays in Russian — logs, `--help`);
+      text, the API client reads it; everything the process itself prints is English too);
     - pagination `?page=` (counted from 1) + `?perPage=` (at most 100), the total number of rows — `meta.total`;
     - JSON keys and query parameters — lowerCamelCase;
     - list filters — only the fields listed in the contract; an unknown query parameter
@@ -2060,8 +2060,8 @@ components:
       type: object
       description: |
         RFC 9457, application/problem+json. `detail` is written in English: it is contract
-        text, the API client reads it; process output stays in Russian (logs, `--help`,
-        script messages).
+        text, the API client reads it. It never carries the Cyrillic of the game's data —
+        item and character names stay out of an error answer.
       required: [type, title, status]
       example:
         type: about:blank
