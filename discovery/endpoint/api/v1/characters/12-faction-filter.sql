@@ -1,7 +1,7 @@
 -- GET /api/v1/characters - the ?faction= filter.
 --
 -- The characters table has no faction column: the faction follows from the race (README.md,
--- "Фракция"). The filter is the tri-state all|Alliance|Horde, the shape isBot established in
+-- "Faction"). The filter is the tri-state all|Alliance|Horde, the shape isBot established in
 -- 02-filters.sql: "all" and an absent parameter mean no predicate at all, the two names are
 -- one race set each. The API-side spelling is the faction field of the response, so a client
 -- sends back what it read.
@@ -192,7 +192,7 @@ SELECT 'Horde+name=a' AS query, COUNT(*) AS hits FROM acore_characters.character
  WHERE c.race IN (2, 5, 6, 8, 10) AND LOWER(c.name) LIKE LOWER('%a%');
 
 -- 6. Index and plan. characters has no index on race, exactly like the race/class/gender
--- filters (README.md, "Индексы и план"): the predicate is a filter step on the PRIMARY scan,
+-- filters (README.md, "Indexes and plan"): the predicate is a filter step on the PRIMARY scan,
 -- the sorted page still reads PRIMARY in order and the count is a table scan. Measured on
 -- the test database (the research database shows the same shapes at 2507 rows).
 EXPLAIN FORMAT=TREE

@@ -40,7 +40,7 @@
 -- touch the frozen db/schema.
 --
 -- faction is a derived filter: the characters table has no faction column, the faction follows
--- from the race (README.md, "Фракция"). The parameter is the flag the CASE reads - '1' is
+-- from the race (README.md, "Faction"). The parameter is the flag the CASE reads - '1' is
 -- Alliance, '0' is Horde, NULL is "not filtered" - and both race sets are spelled out, so an NPC
 -- race (9, 12..21) is in neither list and matches neither value; the CASE has no ELSE, so such a
 -- row yields NULL and the predicate is not satisfied. The sets repeat the dictionary in

@@ -12,7 +12,7 @@ import (
 
 // basePath is where the equipment routes hang off the characters routes; the routes
 // themselves are {basePath}/{id}/equipment and {basePath}/by-name/{name}/equipment,
-// sharing the path parameters of the card routes (discovery README, "Состав ответа").
+// sharing the path parameters of the card routes (discovery README, "The response and its sources").
 const basePath = "/api/v1/characters"
 
 // PathByID and PathByName are the mounted routes, exported for the contract check.

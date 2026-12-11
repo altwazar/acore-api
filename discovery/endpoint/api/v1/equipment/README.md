@@ -1,95 +1,95 @@
-# Откуда берутся данные для `GET /api/v1/characters/{id}/equipment`
+# Where the data of `GET /api/v1/characters/{id}/equipment` comes from
 
-Этап 9: снаряжение персонажа по id и по имени. Файлы каталога замеряются на исследовательской
-базе и работают на тест-БД (имена схем одинаковые); `05-verify-fixtures.sql` — только на
-тест-БД, он проверяет сиды. Формат SQL тот же, что в остальных каталогах discovery:
-`PREPARE` + `EXECUTE ... USING`, текст запроса совпадает с тем, что sqlc возьмёт из
-`db/queries/equipment/equipment.sql`.
+Stage 9: a character's equipment by id and by name. The files of this directory are measured on the
+research database and work on the test database (the schema names are the same);
+`05-verify-fixtures.sql` runs on the test database only, it checks the seeds. The SQL format is the one
+the other discovery directories use: `PREPARE` + `EXECUTE ... USING`, the query text matches what sqlc
+takes from `db/queries/equipment/equipment.sql`.
 
-## Файлы
+## Files
 
-| файл | что проверяет |
+| file | what it checks |
 |---|---|
-| `01-sources.sql` | что значит «надето» в `character_inventory` (`bag = 0 AND slot <= 19`), нумерация слотов против типов предметов, каркас join-а `character_inventory → item_instance → item_template`, разбор `enchantments` (первая группа = зачарование предмета), качество данных ношеной области, `EXPLAIN` |
-| `02-icon.sql` | почему иконку и имена зачарований/сетов/suffix даёт только `aowow` (DBC-зеркала `acore_world` пусты), таблица `dbc_itemdisplayinfo` и строчный регистр имени иконки, резолв `enchant`/`randomPropertyId`/`itemset` в справочниках `aowow`, локализация имени предмета через `item_template_locale` и пустые `name_loc2/3/8` в `aowow` |
-| `03-stats.sql` | сколько пар `stat_type/stat_value` реально заполнены, вторая группа урона, `delay` только рядом с уроном, armor/block/ContainerSlots, распределения quality и socketColor, `socketBonus` в `aowow_itemenchantment`, словарь пар class/subclass на ношеной области |
-| `04-dictionaries.sql` | матрица «слот ↔ InventoryType» на всем ростере, распределение `InventoryType` и class/subclass по всем шаблонам, доказательство, что локализованные колонки `aowow` есть в структуре, но пусты; на ссылки `aowow/includes/defines.php` оперирают словари `internal/catalog` |
-| `05-verify-fixtures.sql` | сиды снаряжения: размеры новых таблиц, замкнутость `character_inventory.item → item_instance.guid → item_template.entry → displayid → dbc_itemdisplayinfo` и всех текстовых id в `aowow`, числа для интеграционных тестов |
+| `01-sources.sql` | what "equipped" means in `character_inventory` (`bag = 0 AND slot <= 19`), the slot numbering against the item types, the join skeleton `character_inventory → item_instance → item_template`, parsing `enchantments` (the first group = the item's enchantment), the data quality of the equipped region, `EXPLAIN` |
+| `02-icon.sql` | why only `aowow` gives the icon and the names of enchantments/sets/suffixes (the DBC mirrors of `acore_world` are empty), the table `dbc_itemdisplayinfo` and the lower-case icon file name, resolving `enchant`/`randomPropertyId`/`itemset` in the `aowow` references, localizing the item name through `item_template_locale`, and the empty `name_loc2/3/8` in `aowow` |
+| `03-stats.sql` | how many `stat_type/stat_value` pairs are actually filled, the second damage group, `delay` only next to damage, armor/block/ContainerSlots, the quality and socketColor distributions, `socketBonus` in `aowow_itemenchantment`, the dictionary of class/subclass pairs across the equipped region |
+| `04-dictionaries.sql` | the "slot ↔ InventoryType" matrix across the whole roster, the distribution of `InventoryType` and class/subclass across every template, the proof that the localized `aowow` columns exist in the structure but are empty; the dictionaries in `internal/catalog` rely on the references in `aowow/includes/defines.php` |
+| `05-verify-fixtures.sql` | the equipment seeds: sizes of the new tables, the closure `character_inventory.item → item_instance.guid → item_template.entry → displayid → dbc_itemdisplayinfo` and of every textual id into `aowow`, the numbers the integration tests read |
 
-## Что считается снаряжением
+## What counts as equipment
 
-`character_inventory` хранит все предметы персонажа: надетые, содержимое сумок и банк
-(`bag` — guid контейнера, `slot` — либо номер ячейки, либо `EQUIPMENT_SLOT_*`). Надетое — ровно
-`bag = 0 AND slot <= 19`: 33434 строки из 67509 (у `bag = 0` всего 65368 строк — в них входят
-и остальные сумки, и банк), слоты 0..19, у слотов 20..22 свои
-сумки, 23..72 — ячейки сумок, 86..95 — банк (`01`, разделы 1-2). Матрица слотов совпала с
-нумерацией движка (плеч=2, спина=14, правая рука=15, дальний бой=17, гербовая накидка=18,
-сумка=19); у нескольких персонажей в слоте 16 стоит двуручное оружие или оружие в левой руке —
-это данные движка, endpoint их отдаёт как есть.
+`character_inventory` stores all of a character's items: the equipped ones, the content of the bags and
+the bank (`bag` is the guid of the container, `slot` is either a cell number or an `EQUIPMENT_SLOT_*`).
+What is equipped is exactly `bag = 0 AND slot <= 19`: 33434 rows out of 67509 (`bag = 0` has 65368 rows in
+all — those include the other bags and the bank), slots 0..19, slots 20..22 are their own bags, 23..72 are
+bag cells, 86..95 is the bank (`01`, sections 1-2). The slot matrix matched the engine's numbering
+(shoulders=2, back=14, main hand=15, ranged=17, tabard=18, bag=19); a few characters have a two-handed
+weapon or a weapon in the off hand in slot 16 — that is engine data and the endpoint serves it as it is.
 
-## Состав ответа и его источники
+## The response and its sources
 
-Один joined-запрос (`01`, раздел 4): `character_inventory ⋈ item_instance ⋈ item_template` плюс
-`LEFT JOIN` справочников. Ответ — объект `{characterId, characterName, items: [...]}` с
-`meta.locale`; пагинации нет (максимум 19 строк). Маршруты закрытые, как у карточки; `?locale=`
-влияет на имя предмета.
+One joined query (`01`, section 4): `character_inventory ⋈ item_instance ⋈ item_template` plus
+`LEFT JOIN`s onto the references. The answer is the object
+`{characterId, characterName, items: [...]}` with `meta.locale`; there is no pagination (19 rows at most).
+The routes are protected, like the card's; `?locale=` affects the item name.
 
-| поле | откуда |
+| field | where it comes from |
 |---|---|
-| `slot`, `slotName` | `character_inventory.slot` + словарь `internal/catalog` (EQUIPMENT_SLOT_*, `04` §1) |
+| `slot`, `slotName` | `character_inventory.slot` + the `internal/catalog` dictionary (EQUIPMENT_SLOT_*, `04` §1) |
 | `itemGuid`, `itemEntry` | `character_inventory.item`, `item_instance.itemEntry` |
-| `name` | `COALESCE(NULLIF(item_template_locale.Name,''), item_template.name)`; ruRU покрывает 487/487 предметов сидов, enUS — базовая колонка (`02` §8) |
-| `quality`, `qualityName` | `item_template.Quality` + словарь (ITEM_QUALITY_*, 0..7) |
-| `invType`, `invTypeName` | `item_template.InventoryType` + словарь (INVTYPE_*, `04` §2) |
-| `icon` | `LOWER(dbc_itemdisplayinfo.inventoryIcon1)` через `item_template.displayid`; в ношеной области иконка есть у 33434/33434 строк, на сидах 919/919; фронт грузит `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg` |
+| `name` | `COALESCE(NULLIF(item_template_locale.Name,''), item_template.name)`; ruRU covers 487/487 of the seeded items, enUS is the base column (`02` §8) |
+| `quality`, `qualityName` | `item_template.Quality` + the dictionary (ITEM_QUALITY_*, 0..7) |
+| `invType`, `invTypeName` | `item_template.InventoryType` + the dictionary (INVTYPE_*, `04` §2) |
+| `icon` | `LOWER(dbc_itemdisplayinfo.inventoryIcon1)` through `item_template.displayid`; in the equipped region the icon is present on 33434/33434 rows, on the seeds 919/919; the front end loads `/images/wow/icons/{tiny,small,medium,large}/<icon>.jpg` |
 | `itemLevel`, `requiredLevel` | `item_template.ItemLevel`, `RequiredLevel` |
 | `durabilityCurrent`, `durabilityMax` | `item_instance.durability`, `item_template.MaxDurability` |
-| `armor`, `block` | `item_template.armor`, `block` (block > 0 только у щитов, `03` §3) |
-| `damages[]` | группы `dmg_min1/dmg_max1/dmg_type1` и `dmg_min2/dmg_max2/dmg_type2` (больше групп в этой сборке нет); блок отсутствует, если урона нет; `delay` рядом с `damages` |
-| `stats[]` | шесть непустых пар `stat_type/stat_value` + словарь ITEM_MOD_*; значения знаковые, types 3..48 (`03` §1) |
-| `sockets` | `socketColor_1..3` (маски 1/2/4/8/14 → Meta/Red/Yellow/Blue/Prismatic) + `socketBonus` → `aowow_itemenchantment.name_loc0`; самих самоцветов в ответе нет |
-| `enchant` | первый токен `item_instance.enchantments` (36 токенов, шесть групп по шесть чисел) → `aowow_itemenchantment.id`; 8177/8177 зачарованных строк резолвятся |
-| `randomProperty` | `item_instance.randomPropertyId` → `aowow_itemrandomenchant.id`; 383/383 резолвятся; имя — suffix («of the Bear»), имена не склеиваются |
-| `set` | `item_template.itemset` → `aowow_itemset.id`; 4480/4480 шаблонов резолвятся |
-| `itemClass`, `itemClassName`, `itemSubclass`, `itemSubclassName` | `item_template.class/subclass` + словарь из defines.php (`03` §6, `04` §7): в `acore_world` этой сборки нет таблиц `item_class`/`item_subclass` |
+| `armor`, `block` | `item_template.armor`, `block` (block > 0 only on shields, `03` §3) |
+| `damages[]` | the groups `dmg_min1/dmg_max1/dmg_type1` and `dmg_min2/dmg_max2/dmg_type2` (this build has no further groups); the block is absent when there is no damage; `delay` sits next to `damages` |
+| `stats[]` | the six non-empty `stat_type/stat_value` pairs + the ITEM_MOD_* dictionary; the values are signed, types 3..48 (`03` §1) |
+| `sockets` | `socketColor_1..3` (the masks 1/2/4/8/14 → Meta/Red/Yellow/Blue/Prismatic) + `socketBonus` → `aowow_itemenchantment.name_loc0`; the gems themselves are not in the answer |
+| `enchant` | the first token of `item_instance.enchantments` (36 tokens, six groups of six numbers) → `aowow_itemenchantment.id`; 8177/8177 enchanted rows resolve |
+| `randomProperty` | `item_instance.randomPropertyId` → `aowow_itemrandomenchant.id`; 383/383 resolve; the name is the suffix ("of the Bear"), names are not concatenated |
+| `set` | `item_template.itemset` → `aowow_itemset.id`; 4480/4480 templates resolve |
+| `itemClass`, `itemClassName`, `itemSubclass`, `itemSubclassName` | `item_template.class/subclass` + the dictionary from defines.php (`03` §6, `04` §7): this build of `acore_world` has no `item_class`/`item_subclass` tables |
 
-`enchant` и `randomProperty` сосуществуют в 13 строках из 33434 — поля независимы, выбираем оба.
+`enchant` and `randomProperty` coexist on 13 rows out of 33434 — the fields are independent, both are served.
 
-## Catalog-эндпоинты
+## Catalog endpoints
 
-`GET /api/v1/catalog/equipment-slots` (0..19, код + ключ Head..Bag1) и
-`GET /api/v1/catalog/inventory-types` (0..28, INVTYPE_*). Словари stat type / quality /
-socket color / damage type / class+subclass — внутренние `internal/catalog`, имена уходят в
-ответ предмета; отдельные эндпоинты для них не заводится, фронт их читает из ключей ответа
-(как `raceName` в карточке).
+`GET /api/v1/catalog/equipment-slots` (0..19, the code + the key Head..Bag1) and
+`GET /api/v1/catalog/inventory-types` (0..28, INVTYPE_*). The stat type / quality / socket color / damage
+type / class+subclass dictionaries are internal to `internal/catalog`, their names go into the item's
+answer; no separate endpoint is created for them, the front end reads them out of the keys of the answer
+(like `raceName` in the card).
 
 ## Known data gaps
 
-- дата/время получения предмета, история — в БД нет;
-- содержимое сумок и банка — вне endpoint-а (решение этапа, см. выше);
-- Presets снаряжения (`character_equipmentsets`) — таблица пуста на бою;
-- какие самоцветы вставлены в сокеты — закодированы в `item_instance.enchantments` за первой
-  группой, это состояние движка (см. `01` §6); в ответе только сами сокеты и socketBonus;
-- имена зачарований, suffix-ов и сетов — только английский (`name_loc0`): колонки `name_loc2/3/8`
-  в `aowow_itemenchantment`/`aowow_itemrandomenchant`/`aowow_itemset` существуют, но пусты на бою
-  (`02` §8, `04` §8); `aowow_itemset_localization`-подобных таблиц в этой сборке aowow нет вовсе;
-- текущее состояние привязки предмета (bind state) — битфлаг `item_instance.flags`, не разбирается;
-- `item_set_names` в `acore_world` называет предметы сета по entry, а не сами сеты — не используется.
+- the date and time an item was obtained, its history — not in the database;
+- the content of the bags and the bank — outside the endpoint (the decision of the stage, see above);
+- the equipment presets (`character_equipmentsets`) — the table is empty on the production database;
+- which gems are in the sockets — encoded in `item_instance.enchantments` after the first group, which is
+  engine state (see `01` §6); the answer carries the sockets and the socketBonus only;
+- the names of enchantments, suffixes and sets are English only (`name_loc0`): the `name_loc2/3/8` columns
+  of `aowow_itemenchantment`/`aowow_itemrandomenchant`/`aowow_itemset` exist but are empty on the
+  production database (`02` §8, `04` §8); this build of aowow has no `aowow_itemset_localization`-like
+  tables at all;
+- the current bind state of an item — the bit flag `item_instance.flags`, not parsed;
+- `item_set_names` in `acore_world` names the items of a set by entry, not the sets themselves — not used.
 
-## Индексы и стоимость
+## Indexes and cost
 
-`character_inventory` — UNIQUE `guid(guid,bag,slot)` и `idx_guid(guid)`; запрос читает диапазон
-`guid = ? AND bag = 0 AND slot <= 19` covering index range scan (cost 20.7, rows 17 на Keles),
-далее `item_instance` и все справочники — PRIMARY lookup по одной строке (`01` §3).
-5000 исполнений prepared-запроса (весь ростер дважды) укладываются в шум пустой сессии (~570 мс
-на соединение и клиент, разницы с холостой сессией нет): персонаж стоит доли миллисекунды.
+`character_inventory` — the UNIQUE `guid(guid,bag,slot)` and `idx_guid(guid)`; the query reads the range
+`guid = ? AND bag = 0 AND slot <= 19` as a covering index range scan (cost 20.7, 17 rows on Keles), then
+`item_instance` and every reference — a PRIMARY lookup of one row (`01` §3). 5000 executions of the
+prepared query (the whole roster twice) stay inside the noise of an empty session (~570 ms for the
+connection and the client, no difference from an idle session): one character costs a fraction of a
+millisecond.
 
-## Сиды тест-БД
+## Seeds of the test database
 
-Для 58 зафиксированных персонажей: 919 надетых строк, 487 уникальных entry, максимум 19 строк
-на персонажа; 100% замыкаются в `item_template`, у 100% есть display-строка с непустой иконкой;
-73 зачарования, 4 randomProperty, 68 socketBonus-идов, 24 сета — все есть в `aowow`
-(`05-verify-fixtures.sql`). Сиды добавляет `scripts/make-seed.sh`: `character_inventory`,
-`item_instance`, подмножество колонок `item_template` + `item_template_locale` (487 entry),
-`dbc_itemdisplayinfo`, `aowow_itemenchantment`, `aowow_itemrandomenchant`, `aowow_itemset`
-по использованным id.
+For the 58 fixed characters: 919 equipped rows, 487 unique entries, at most 19 rows per character; 100%
+close into `item_template`, 100% have a display row with a non-empty icon; 73 enchantments, 4
+randomProperty, 68 socketBonus ids, 24 sets — all of them present in `aowow` (`05-verify-fixtures.sql`).
+The seeds are added by `scripts/make-seed.sh`: `character_inventory`, `item_instance`, a subset of the
+`item_template` columns + `item_template_locale` (487 entries), `dbc_itemdisplayinfo`,
+`aowow_itemenchantment`, `aowow_itemrandomenchant`, `aowow_itemset` for the ids that were used.
