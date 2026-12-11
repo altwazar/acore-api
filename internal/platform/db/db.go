@@ -76,7 +76,7 @@ func Open(ctx context.Context, dsn, addr string) (*DB, error) {
 	if err != nil {
 		// The DSN comes from our own config, so this only happens on a malformed
 		// value; the driver error may quote the DSN, which is why it is not wrapped.
-		return nil, fmt.Errorf("создаю пул соединений MySQL %s", addr)
+		return nil, fmt.Errorf("creating the MySQL connection pool %s", addr)
 	}
 	pool.SetMaxOpenConns(maxOpenConns)
 	pool.SetMaxIdleConns(maxIdleConns)
@@ -85,7 +85,7 @@ func Open(ctx context.Context, dsn, addr string) (*DB, error) {
 	d := &DB{pool: pool, addr: addr, q: poolQuerier{pool: pool}}
 	if err := d.Ping(ctx); err != nil {
 		_ = pool.Close()
-		return nil, fmt.Errorf("MySQL %s недоступен: %w", addr, err)
+		return nil, fmt.Errorf("MySQL %s is not reachable: %w", addr, err)
 	}
 	return d, nil
 }
@@ -133,7 +133,7 @@ func (d *DB) EnsureSchemas(ctx context.Context) error {
 
 	rows, err := d.q.QueryContext(ctx, query, schemaArgs()...)
 	if err != nil {
-		return fmt.Errorf("читаю список схем MySQL %s: %w", d.addr, err)
+		return fmt.Errorf("reading the schema list of MySQL %s: %w", d.addr, err)
 	}
 	defer rows.Close()
 
@@ -141,12 +141,12 @@ func (d *DB) EnsureSchemas(ctx context.Context) error {
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			return fmt.Errorf("читаю список схем MySQL %s: %w", d.addr, err)
+			return fmt.Errorf("reading the schema list of MySQL %s: %w", d.addr, err)
 		}
 		found = append(found, name)
 	}
 	if err := rows.Close(); err != nil {
-		return fmt.Errorf("читаю список схем MySQL %s: %w", d.addr, err)
+		return fmt.Errorf("reading the schema list of MySQL %s: %w", d.addr, err)
 	}
 
 	if missing := missingSchemas(Schemas, found); len(missing) > 0 {
@@ -189,7 +189,7 @@ type MissingSchemasError struct {
 
 func (e *MissingSchemasError) Error() string {
 	return fmt.Sprintf(
-		"на MySQL %s нет схем %s — нужен сервер azerothcore с базами %s (локальная тест-БД: make testdb)",
+		"MySQL %s has no schemas %s — an azerothcore server with the databases %s is required (local test database: make testdb)",
 		e.Addr, strings.Join(e.Missing, ", "), strings.Join(Schemas, ", "),
 	)
 }

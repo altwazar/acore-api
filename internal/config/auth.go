@@ -73,7 +73,7 @@ func authFromEnv() (AuthConfig, []string) {
 	if v, ok := os.LookupEnv(EnvAuthEnabled); ok {
 		enabled, err := strconv.ParseBool(strings.TrimSpace(v))
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s=%q, нужны true или false", EnvAuthEnabled, v))
+			problems = append(problems, fmt.Sprintf("%s=%q, expected true or false", EnvAuthEnabled, v))
 		} else {
 			cfg.Enabled = enabled
 		}
@@ -88,17 +88,17 @@ func authFromEnv() (AuthConfig, []string) {
 	if cfg.Secret == "" {
 		if cfg.Enabled {
 			problems = append(problems, fmt.Sprintf(
-				"%s обязателен при включённой авторизации — сгенерируйте ключ, например: openssl rand -base64 32", EnvAuthSecret))
+				"%s is required when authorization is on — generate a key, for example: openssl rand -base64 32", EnvAuthSecret))
 		}
 	} else if cfg.Enabled && len(cfg.Secret) < MinAuthSecretLength {
-		problems = append(problems, fmt.Sprintf("%s: ключ короче %d байт — подпись токенов настолько же стойка, насколько секреты угадуемы",
+		problems = append(problems, fmt.Sprintf("%s: the key is shorter than %d bytes — a token signature is only as strong as the secret is hard to guess",
 			EnvAuthSecret, MinAuthSecretLength))
 	}
 
 	if v, ok := os.LookupEnv(EnvAuthIssuer); ok {
 		issuer := strings.TrimSpace(v)
 		if issuer == "" || strings.ContainsAny(issuer, " \t") {
-			problems = append(problems, fmt.Sprintf("%s=%q: нужен один токен без пробелов, например acore-api", EnvAuthIssuer, v))
+			problems = append(problems, fmt.Sprintf("%s=%q: expected one word without spaces, for example acore-api", EnvAuthIssuer, v))
 		} else {
 			cfg.Issuer = issuer
 		}
@@ -107,7 +107,7 @@ func authFromEnv() (AuthConfig, []string) {
 	if v, ok := os.LookupEnv(EnvAuthTokenTTL); ok {
 		ttl, err := time.ParseDuration(strings.TrimSpace(v))
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s=%q: нужен интервал вида 45m, 1h или 12h", EnvAuthTokenTTL, v))
+			problems = append(problems, fmt.Sprintf("%s=%q: expected an interval such as 45m, 1h or 12h", EnvAuthTokenTTL, v))
 		} else if err := validateTokenTTL(ttl); err != nil {
 			problems = append(problems, fmt.Sprintf("%s=%q: %v", EnvAuthTokenTTL, v, err))
 		} else {
@@ -118,7 +118,7 @@ func authFromEnv() (AuthConfig, []string) {
 	if v, ok := os.LookupEnv(EnvAuthRealmID); ok {
 		realmID, err := strconv.ParseInt(strings.TrimSpace(v), 10, 32)
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s=%q: нужен номер реала или -1 (все реали)", EnvAuthRealmID, v))
+			problems = append(problems, fmt.Sprintf("%s=%q: expected a realm number or -1 (every realm)", EnvAuthRealmID, v))
 		} else {
 			cfg.RealmID = int32(realmID)
 		}
@@ -141,10 +141,10 @@ func authFromEnv() (AuthConfig, []string) {
 // revoked.
 func validateTokenTTL(ttl time.Duration) error {
 	if ttl < time.Minute {
-		return fmt.Errorf("не короче минуты, иначе клиент теряет токен на ходу")
+		return fmt.Errorf("no shorter than a minute, otherwise the client loses its token while working")
 	}
 	if ttl > 24*time.Hour {
-		return fmt.Errorf("не длиннее суток: токен нельзя отозвать, только дождаться его конца")
+		return fmt.Errorf("no longer than a day: a token cannot be revoked, you can only wait for it to expire")
 	}
 	return nil
 }
@@ -155,14 +155,14 @@ func validateTokenTTL(ttl time.Duration) error {
 func validateLoginRate(v string) error {
 	limit, period, ok := strings.Cut(v, "-")
 	if !ok {
-		return fmt.Errorf("нужен формат «лимит-период», например 10-M")
+		return fmt.Errorf(`expected the "limit-period" format, for example 10-M`)
 	}
 	n, err := strconv.Atoi(limit)
 	if err != nil || n < 1 {
-		return fmt.Errorf("лимит должен быть целым и не нулём, например 10-M")
+		return fmt.Errorf("the limit must be a whole number above zero, for example 10-M")
 	}
 	if len(period) != 1 || !strings.Contains("SMHD", strings.ToUpper(period)) {
-		return fmt.Errorf("период — одна буква: S (секунды), M (минуты), H (часы) или D (сутки)")
+		return fmt.Errorf("the period is one letter: S (seconds), M (minutes), H (hours) or D (days)")
 	}
 	return nil
 }

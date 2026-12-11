@@ -36,7 +36,7 @@ type LoginLimiter struct {
 func NewLoginLimiter(rate string) (*LoginLimiter, error) {
 	parsed, err := limiter.NewRateFromFormatted(rate)
 	if err != nil {
-		return nil, fmt.Errorf("норма попыток входа %q: нужен формат «лимит-период», например 10-M (S, M, H или D)", rate)
+		return nil, fmt.Errorf(`login rate %q: expected the "limit-period" format, for example 10-M (S, M, H or D)`, rate)
 	}
 	// One store, two counter families: the key prefixes keep them apart.
 	store := memstore.NewStore()

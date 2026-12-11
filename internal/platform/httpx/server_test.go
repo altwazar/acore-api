@@ -57,5 +57,5 @@ func TestServeReturnsListenError(t *testing.T) {
 
 	err = Serve(context.Background(), ln, srv, quietLogger())
 	require.Error(t, err)
-	require.ErrorContains(t, err, "http-сервер")
+	require.ErrorContains(t, err, "http server")
 }

@@ -106,7 +106,7 @@ func TestDBPortOutOfRange(t *testing.T) {
 
 	_, err := Resolve("", false, Overrides{})
 	require.ErrorContains(t, err, EnvDBPort)
-	require.ErrorContains(t, err, "вне диапазона")
+	require.ErrorContains(t, err, "out of range")
 }
 
 func TestDBInvalidFlagsNotApplied(t *testing.T) {

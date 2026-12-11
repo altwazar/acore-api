@@ -47,5 +47,5 @@ func validateProxy(v string) error {
 	if _, err := netip.ParseAddr(v); err == nil {
 		return nil
 	}
-	return fmt.Errorf("нужен IP (192.0.2.1) или блок (192.0.2.0/24), имя хоста не принимается")
+	return fmt.Errorf("expected an IP (192.0.2.1) or a network (192.0.2.0/24), host names are not accepted")
 }

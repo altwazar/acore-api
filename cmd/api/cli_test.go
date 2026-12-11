@@ -19,7 +19,7 @@ func TestHelpDescribesProjectAndOptions(t *testing.T) {
 	out, errOut, err := runCLI("--help")
 	require.NoError(t, err)
 
-	require.Contains(t, out, "acore-api — REST API поверх баз WotLK-сервера на AzerothCore")
+	require.Contains(t, out, "acore-api — a REST API over the databases of an AzerothCore WotLK server")
 	require.Contains(t, out, "GET /healthz")
 	require.Contains(t, out, "api [options]", "the usage line names the binary")
 	for _, flagName := range []string{"--host", "--port", "--env-file", "--version", "--db-host", "--db-port", "--db-user"} {
@@ -66,7 +66,7 @@ func TestUnknownFlag(t *testing.T) {
 
 func TestInvalidFlagValueStopsBeforeListen(t *testing.T) {
 	_, _, err := runCLI("--port", "70000")
-	require.ErrorContains(t, err, "вне диапазона")
+	require.ErrorContains(t, err, "out of range")
 
 	_, _, err = runCLI("--host", "127.0.0.1:8080")
 	require.ErrorContains(t, err, "--host")
@@ -77,5 +77,5 @@ func TestInvalidFlagValueStopsBeforeListen(t *testing.T) {
 
 func TestMissingEnvFileWhenNamed(t *testing.T) {
 	_, _, err := runCLI("--env-file", "/no/such/.env")
-	require.ErrorContains(t, err, "файл не найден")
+	require.ErrorContains(t, err, "file not found")
 }

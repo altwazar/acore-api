@@ -137,7 +137,7 @@ func TestMissingDotEnv(t *testing.T) {
 	require.Equal(t, DefaultHost, cfg.Host)
 
 	_, err = Resolve(missing, true, Overrides{})
-	require.ErrorContains(t, err, "файл не найден")
+	require.ErrorContains(t, err, "file not found")
 	require.ErrorContains(t, err, missing)
 }
 
@@ -146,7 +146,7 @@ func TestBrokenDotEnv(t *testing.T) {
 
 	path := writeDotEnv(t, "API_HOST\n= = =\n")
 	_, err := Resolve(path, true, Overrides{})
-	require.ErrorContains(t, err, "читаю")
+	require.ErrorContains(t, err, "reading")
 }
 
 func TestValidHosts(t *testing.T) {
@@ -195,7 +195,7 @@ func TestPortOutOfRange(t *testing.T) {
 	t.Setenv(EnvPort, "70000")
 
 	_, err := Resolve("", false, Overrides{})
-	require.ErrorContains(t, err, "вне диапазона")
+	require.ErrorContains(t, err, "out of range")
 }
 
 func TestInvalidFlagsNotApplied(t *testing.T) {

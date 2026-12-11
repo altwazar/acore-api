@@ -46,7 +46,7 @@ func Serve(ctx context.Context, ln net.Listener, srv *http.Server, l *slog.Logge
 	errCh := make(chan error, 1)
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- fmt.Errorf("http-сервер: %w", err)
+			errCh <- fmt.Errorf("http server: %w", err)
 			return
 		}
 		errCh <- nil
@@ -56,13 +56,13 @@ func Serve(ctx context.Context, ln net.Listener, srv *http.Server, l *slog.Logge
 	case err := <-errCh:
 		return err
 	case <-ctx.Done():
-		l.Info("получен сигнал остановки, завершаю запросы")
+		l.Info("shutdown signal received, draining requests")
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("останавливаю http-сервер: %w", err)
+		return fmt.Errorf("stopping the http server: %w", err)
 	}
 	return nil
 }

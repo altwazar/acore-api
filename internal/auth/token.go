@@ -44,7 +44,7 @@ type Claims struct {
 func (c *Claims) AccountID() (uint32, error) {
 	id, err := strconv.ParseUint(c.Subject, 10, 32)
 	if err != nil {
-		return 0, fmt.Errorf("подпись токена называет не идентификатор аккаунта: %q", c.Subject)
+		return 0, fmt.Errorf("the token subject is not an account id: %q", c.Subject)
 	}
 	return uint32(id), nil
 }
@@ -70,13 +70,13 @@ type Tokens struct {
 // is not accepted.
 func NewTokens(secret, issuer string, ttl time.Duration) (*Tokens, error) {
 	if len(secret) < minSecretLength {
-		return nil, fmt.Errorf("секрет токенов должен быть не короче %d байт (API_AUTH_SECRET)", minSecretLength)
+		return nil, fmt.Errorf("the token secret must be at least %d bytes (API_AUTH_SECRET)", minSecretLength)
 	}
 	if ttl <= 0 {
-		return nil, fmt.Errorf("время жизни токена должно быть положительным (API_AUTH_TOKEN_TTL)")
+		return nil, fmt.Errorf("the token lifetime must be a positive duration (API_AUTH_TOKEN_TTL)")
 	}
 	if issuer == "" {
-		return nil, fmt.Errorf("издатель токенов не задан (API_AUTH_ISSUER)")
+		return nil, fmt.Errorf("the token issuer is not set (API_AUTH_ISSUER)")
 	}
 	return &Tokens{secret: []byte(secret), issuer: issuer, ttl: ttl}, nil
 }
@@ -105,7 +105,7 @@ func (t *Tokens) Issue(account Account, now time.Time) (*Token, error) {
 
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 	if err != nil {
-		return nil, fmt.Errorf("подписываю токен: %w", err)
+		return nil, fmt.Errorf("signing the token: %w", err)
 	}
 	return &Token{Value: signed, IssuedAt: now.UTC(), ExpiresAt: expires.UTC()}, nil
 }
@@ -117,7 +117,7 @@ func (t *Tokens) Issue(account Account, now time.Time) (*Token, error) {
 func (t *Tokens) Verify(value string) (*Claims, error) {
 	parsed, err := jwt.ParseWithClaims(value, &Claims{}, func(tok *jwt.Token) (any, error) {
 		if _, ok := tok.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("ожидается подпись %s, в токене %v", signedAlgorithm, tok.Header["alg"])
+			return nil, fmt.Errorf("expected the %s signature, the token names %v", signedAlgorithm, tok.Header["alg"])
 		}
 		return t.secret, nil
 	}, jwt.WithValidMethods([]string{signedAlgorithm}), jwt.WithIssuer(t.issuer))
@@ -127,7 +127,7 @@ func (t *Tokens) Verify(value string) (*Claims, error) {
 
 	claims, ok := parsed.Claims.(*Claims)
 	if !ok || !parsed.Valid {
-		return nil, fmt.Errorf("неожиданный тип утверждений в токене")
+		return nil, fmt.Errorf("unexpected claim type in the token")
 	}
 	return claims, nil
 }

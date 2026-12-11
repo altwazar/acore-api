@@ -39,73 +39,64 @@ const schemaGuardTimeout = 10 * time.Second
 
 // description is the DESCRIPTION section of the --help output. The usage line, the
 // version and the flag list are rendered by urfave/cli itself.
-const description = `acore-api — REST API поверх баз WotLK-сервера на AzerothCore.
+const description = `acore-api — a REST API over the databases of an AzerothCore WotLK server.
 
-Данные читаются из схем acore_auth, acore_characters, acore_playerbots, acore_world
-и справочной базы aowow: персонажи, квесты, предметы, гильдии, команды арены,
-достижения. Доступ к эндпоинтам — по Bearer-токену: POST /api/v1/auth/token выдаёт его по
-логину и паролю игрового аккаунта из acore_auth (пароль проверяется пересчётом SRP6-хеша,
-в базе паролей нет), остальное требует заголовок Authorization: Bearer <token>. Служебные
-маршруты, справочники и сам вход открыты.
+Data comes from the acore_auth, acore_characters, acore_playerbots and acore_world
+schemas plus the aowow reference database: characters, quests, items, guilds, arena
+teams, achievements. Endpoints answer to a Bearer token: POST /api/v1/auth/token hands
+one out for the login and password of a game account from acore_auth (the password is
+checked by recomputing the SRP6 verifier, the database stores no passwords), every other
+route needs an Authorization: Bearer <token> header. The service probes, the reference
+directories and the login route itself are open.
 
-Текущее состояние (этап 10): настройки HTTP-сервера, доступа к базе и авторизации, служебные
-GET /healthz и GET /readyz, проверка доступности базы и её пяти схем на старте, вход
-POST /api/v1/auth/token и GET /api/v1/auth/me, список персонажей GET /api/v1/characters с
-пагинацией, фильтрами (guildId, guildName, race, class, gender, isBot), сортировкой и
-локалью, карточки персонажа GET /api/v1/characters/{id} и /api/v1/characters/by-name/{name}
-с гильдией, достижениями, ареной, навыками и талантами, снаряжение персонажа
-GET /api/v1/characters/{id}/equipment и /api/v1/characters/by-name/{name}/equipment —
-надетые предметы с именем (по локали), иконкой, качеством, характеристиками, уроном,
-сокетами, зачарованием и сетом, таланты персонажа GET /api/v1/characters/{id}/talents и
-/api/v1/characters/by-name/{name}/talents — обе сборки с очками, активной сборкой и
-взятыми талантами по веткам, справочники для фронта
-GET /api/v1/catalog/races, /catalog/classes и /catalog/genders — словари рас, классов и
-полов, GET /api/v1/catalog/equipment-slots и /catalog/inventory-types — словари слотов
-экипировки и типов инвентаря, GET /api/v1/catalog/guilds — полный список гильдий {id, name}
-для автодополнения, и GET /api/v1/catalog/talent-trees — полные деревья талантов класса
-(узлы, позиции, требования, тексты ранков) для калькулятора.
+Current state (stage 10): the HTTP, database and authorization settings, the GET /healthz
+and GET /readyz probes, a startup check of the database and its five schemas, the login
+route and GET /api/v1/auth/me, character lists with pagination, filters, sorting and
+locale, the character card with its guild, achievements, arena, skills and talents, the
+character's equipment and talents, and the /api/v1/catalog/* directories. The endpoint by
+endpoint list is README.md and openapi.yaml.
 
-Примеры:
-  cp .env.example .env                    # адрес слушания, доступ к базе и ключ токенов
-  make testdb                             # тест-БД MySQL 8.4 в podman на 127.0.0.1:3307
-  make run                                # go run ./cmd/api с настройками из .env
-  api --host 0.0.0.0 --port 8080          # вывод наружу, например из-под podman
-  curl http://127.0.0.1:8080/readyz       # проверка, что сервис и база живы
+Examples:
+  cp .env.example .env                    # listen address, database access, token key
+  make testdb                             # MySQL 8.4 test database in podman on 127.0.0.1:3307
+  make run                                # go run ./cmd/api with the settings from .env
+  api --host 0.0.0.0 --port 8080          # expose the API, for example from inside podman
+  curl http://127.0.0.1:8080/readyz       # check that the service and the database are alive
   curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
        -H 'Content-Type: application/json' -d '{"username":"TESTUSER","password":"passuser"}'
-  TOKEN=$(...)                            # token из ответа предыдущего запроса
+  TOKEN=$(...)                            # the token from the answer of the previous request
   curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/api/v1/auth/me
   curl 'http://127.0.0.1:8080/api/v1/characters?perPage=5&sort=level&order=desc'
-  curl 'http://127.0.0.1:8080/api/v1/catalog/races'          # справочник рас с фракциями
-  curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'         # гильдии {id, name} для автодополнения
+  curl 'http://127.0.0.1:8080/api/v1/catalog/races'          # races with their factions
+  curl 'http://127.0.0.1:8080/api/v1/catalog/guilds'         # guilds {id, name} for autocompletion
 
-Настройки читаются из .env и переменных окружения; приоритет у флага командной строки:
-флаг > переменная окружения > .env > значение по умолчанию.
+Settings are read from .env and the environment, and a command line flag wins:
+flag > environment variable > .env > default value.
 
-Переменные окружения (и ключи .env):
-  API_HOST        IP или хостнейм для слушания (по умолчанию 127.0.0.1)
-  API_PORT        TCP-порт (по умолчанию 8080)
-  API_LOG_FORMAT  формат логов: text или json (по умолчанию text)
-  API_DEV         true — отладочные логи gin и debug-уровень (по умолчанию false)
-  API_DEFAULT_LOCALE локаль по умолчанию для ?locale= (по умолчанию enUS)
-  API_TRUSTED_PROXIES адреса или сети, чьему X-Forwarded-For верим (по умолчанию пусто)
-  API_AUTH_ENABLED false — API открыт, авторизация не требуется (по умолчанию true)
-  API_AUTH_SECRET ключ подписи токенов, не короче 32 байт — только окружение или .env
-  API_AUTH_TOKEN_TTL время жизни токена (по умолчанию 1h, отозвать токен нельзя)
-  API_AUTH_ISSUER издатель в токене (по умолчанию acore-api)
-  API_AUTH_REALM_ID реал, чей уровень доступа учитываем, -1 = все реали (по умолчанию -1)
-  API_AUTH_LOGIN_RATE норма входа вида «лимит-период» (по умолчанию 10-M)
-  DB_HOST         адрес MySQL-сервера azerothcore (обязательно)
-  DB_PORT         порт MySQL (по умолчанию 3306)
-  DB_USER         пользователь базы (обязательно)
-  DB_PASSWORD     пароль пользователя — только окружение или .env, флага нет`
+Environment variables (and the .env keys):
+  API_HOST        IP or hostname to listen on (default 127.0.0.1)
+  API_PORT        TCP port (default 8080)
+  API_LOG_FORMAT  log format: text or json (default text)
+  API_DEV         true — gin debug logs and the debug level (default false)
+  API_DEFAULT_LOCALE default locale for ?locale= (default enUS)
+  API_TRUSTED_PROXIES addresses or networks whose X-Forwarded-For is trusted (default empty)
+  API_AUTH_ENABLED false — the API is open, no authorization is needed (default true)
+  API_AUTH_SECRET token signing key, at least 32 bytes — environment or .env only
+  API_AUTH_TOKEN_TTL token lifetime (default 1h, a token cannot be revoked)
+  API_AUTH_ISSUER issuer written into the token (default acore-api)
+  API_AUTH_REALM_ID which realm's access level we count, -1 = every realm (default -1)
+  API_AUTH_LOGIN_RATE login rate as "limit-period" (default 10-M)
+  DB_HOST         address of the azerothcore MySQL server (required)
+  DB_PORT         MySQL port (default 3306)
+  DB_USER         database user (required)
+  DB_PASSWORD     user password — environment or .env only, there is no flag`
 
 // newApp describes the command line: flags, help text and the action that starts the
 // server. stdout and stderr are injected so that tests can read the --help output.
 func newApp(version string, stdout, stderr io.Writer) *cli.Command {
 	return &cli.Command{
 		Name:        "api",
-		Usage:       "REST API поверх баз WotLK-сервера на AzerothCore",
+		Usage:       "REST API over the databases of an AzerothCore WotLK server",
 		UsageText:   "api [options]",
 		Description: description,
 		Version:     version,
@@ -114,31 +105,31 @@ func newApp(version string, stdout, stderr io.Writer) *cli.Command {
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:        "host",
-				Usage:       "IP или хостнейм для слушания (переменная API_HOST)",
+				Usage:       "IP or hostname to listen on (API_HOST)",
 				DefaultText: config.DefaultHost,
 			},
 			&cli.IntFlag{
 				Name:        "port",
-				Usage:       "TCP-порт (переменная API_PORT)",
+				Usage:       "TCP port (API_PORT)",
 				DefaultText: fmt.Sprint(config.DefaultPort),
 			},
 			&cli.StringFlag{
 				Name:  "env-file",
-				Usage: "путь до файла .env",
+				Usage: "path to the .env file",
 				Value: config.DefaultEnvFile,
 			},
 			&cli.StringFlag{
 				Name:  "db-host",
-				Usage: "адрес MySQL-сервера azerothcore (переменная DB_HOST)",
+				Usage: "address of the azerothcore MySQL server (DB_HOST)",
 			},
 			&cli.IntFlag{
 				Name:        "db-port",
-				Usage:       "порт MySQL (переменная DB_PORT)",
+				Usage:       "MySQL port (DB_PORT)",
 				DefaultText: fmt.Sprint(config.DefaultDBPort),
 			},
 			&cli.StringFlag{
 				Name:  "db-user",
-				Usage: "пользователь базы (переменная DB_USER)",
+				Usage: "database user (DB_USER)",
 			},
 		},
 		Action: serve,
@@ -185,11 +176,11 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 	start := time.Now()
 	database, err := db.Open(ctx, cfg.DB.DSN(), cfg.DB.Addr())
 	if err != nil {
-		return fmt.Errorf("%w\n  Локальная тест-БД поднимается командой make testdb", err)
+		return fmt.Errorf("%w\n  The local test database is started by make testdb", err)
 	}
 	defer func() {
 		if err := database.Close(); err != nil {
-			logger.Error("закрываю пул MySQL", slog.String("адрес", database.Addr()), slog.Any("ошибка", err))
+			logger.Error("closing the MySQL pool", slog.String("addr", database.Addr()), slog.Any("error", err))
 		}
 	}()
 
@@ -200,7 +191,7 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	logger.Info("база доступна",
+	logger.Info("database ready",
 		slog.String("addr", database.Addr()),
 		slog.String("schemas", strings.Join(db.Schemas, ",")),
 		slog.Duration("setup", time.Since(start)),
@@ -218,9 +209,9 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 	tokens, err := auth.NewTokens(cfg.Auth.Secret, cfg.Auth.Issuer, cfg.Auth.TokenTTL)
 	if err != nil {
 		if cfg.Auth.Enabled {
-			return fmt.Errorf("%w\n  Ключ задаётся в .env: API_AUTH_SECRET, сгенерировать — openssl rand -base64 32", err)
+			return fmt.Errorf("%w\n  The key goes in .env as API_AUTH_SECRET; generate one with openssl rand -base64 32", err)
 		}
-		logger.Warn("авторизация выключена и ключа подписи нет — вход не смонтирован, эндпоинты открыты")
+		logger.Warn("authorization is off and there is no signing key — the login route is not mounted, the endpoints are open")
 		tokens = nil
 	}
 
@@ -230,7 +221,7 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 	if cfg.Auth.Enabled {
 		engine.Use(auth.RequireAuth(tokens, publicRoutes(), logger))
 	} else {
-		logger.Warn("авторизация выключена (API_AUTH_ENABLED=false) — все эндпоинты отвечают без токена")
+		logger.Warn("authorization is off (API_AUTH_ENABLED=false) — every endpoint answers without a token")
 	}
 
 	httpx.RegisterHealth(engine)
@@ -295,11 +286,11 @@ func serve(ctx context.Context, cmd *cli.Command) error {
 
 	ln, err := net.Listen("tcp", cfg.Addr())
 	if err != nil {
-		return fmt.Errorf("слушаю %s: %w", cfg.Addr(), err)
+		return fmt.Errorf("listening on %s: %w", cfg.Addr(), err)
 	}
 	defer ln.Close()
 
-	logger.Info("http слушает",
+	logger.Info("http listening",
 		slog.String("addr", ln.Addr().String()),
 		slog.String("version", cmd.Version),
 		slog.String("log", string(cfg.LogFormat)),

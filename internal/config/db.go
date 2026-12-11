@@ -74,13 +74,13 @@ func dbFromEnv() (DBConfig, []string) {
 		}
 	} else {
 		problems = append(problems, fmt.Sprintf(
-			"%s не задан — укажи адрес MySQL-сервера (локальная тест-БД: make testdb)", EnvDBHost))
+			"%s is not set — give the address of the MySQL server (local test database: make testdb)", EnvDBHost))
 	}
 
 	if v, ok := os.LookupEnv(EnvDBPort); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s=%q: нужен целый порт, например 3306", EnvDBPort, v))
+			problems = append(problems, fmt.Sprintf("%s=%q: expected a whole port, for example 3306", EnvDBPort, v))
 		} else if err := validatePort(port); err != nil {
 			problems = append(problems, fmt.Sprintf("%s=%q: %v", EnvDBPort, v, err))
 		} else {
@@ -91,23 +91,23 @@ func dbFromEnv() (DBConfig, []string) {
 	if v, ok := os.LookupEnv(EnvDBUser); ok {
 		user := strings.TrimSpace(v)
 		if user == "" {
-			problems = append(problems, fmt.Sprintf("%s пуст — укажи пользователя MySQL", EnvDBUser))
+			problems = append(problems, fmt.Sprintf("%s is empty — give the MySQL user", EnvDBUser))
 		} else {
 			db.User = user
 		}
 	} else {
-		problems = append(problems, fmt.Sprintf("%s не задан — укажи пользователя MySQL", EnvDBUser))
+		problems = append(problems, fmt.Sprintf("%s is not set — give the MySQL user", EnvDBUser))
 	}
 
 	if v, ok := os.LookupEnv(EnvDBPassword); ok {
 		if v == "" {
-			problems = append(problems, fmt.Sprintf("%s пуст — задай пароль в окружении или .env", EnvDBPassword))
+			problems = append(problems, fmt.Sprintf("%s is empty — set the password in the environment or in .env", EnvDBPassword))
 		} else {
 			db.Password = v
 		}
 	} else {
 		problems = append(problems, fmt.Sprintf(
-			"%s не задан — пароль читается только из окружения или .env (флага нет намеренно)", EnvDBPassword))
+			"%s is not set — the password is read from the environment or .env only (there is deliberately no flag)", EnvDBPassword))
 	}
 
 	return db, problems

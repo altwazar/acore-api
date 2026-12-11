@@ -116,11 +116,11 @@ func readDotEnv(path string, required bool) error {
 	if err := godotenv.Load(path); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			if required {
-				return fmt.Errorf("читаю %s: файл не найден", path)
+				return fmt.Errorf("reading %s: file not found", path)
 			}
 			return nil
 		}
-		return fmt.Errorf("читаю %s: %w", path, err)
+		return fmt.Errorf("reading %s: %w", path, err)
 	}
 	return nil
 }
@@ -148,7 +148,7 @@ func fromEnv() (*Config, []string) {
 	if v, ok := os.LookupEnv(EnvPort); ok {
 		port, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s=%q: нужен целый порт, например 8080", EnvPort, v))
+			problems = append(problems, fmt.Sprintf("%s=%q: expected a whole port, for example 8080", EnvPort, v))
 		} else if err := validatePort(port); err != nil {
 			problems = append(problems, fmt.Sprintf("%s=%q: %v", EnvPort, v, err))
 		} else {
@@ -162,7 +162,7 @@ func fromEnv() (*Config, []string) {
 		case LogText, LogJSON:
 			cfg.LogFormat = format
 		default:
-			problems = append(problems, fmt.Sprintf("%s=%q, доступны: %s, %s",
+			problems = append(problems, fmt.Sprintf("%s=%q, available: %s, %s",
 				EnvLogFormat, v, LogText, LogJSON))
 		}
 	}
@@ -170,7 +170,7 @@ func fromEnv() (*Config, []string) {
 	if v, ok := os.LookupEnv(EnvDev); ok {
 		dev, err := strconv.ParseBool(strings.TrimSpace(v))
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("%s=%q, нужны true или false", EnvDev, v))
+			problems = append(problems, fmt.Sprintf("%s=%q, expected true or false", EnvDev, v))
 		} else {
 			cfg.Dev = dev
 		}
@@ -179,7 +179,7 @@ func fromEnv() (*Config, []string) {
 	if v, ok := os.LookupEnv(EnvDefaultLocale); ok {
 		locale := strings.TrimSpace(v)
 		if !catalog.IsLocale(locale) {
-			problems = append(problems, fmt.Sprintf("%s=%q, доступны: %s",
+			problems = append(problems, fmt.Sprintf("%s=%q, available: %s",
 				EnvDefaultLocale, v, strings.Join(catalog.Locales, " ")))
 		} else {
 			cfg.DefaultLocale = locale
@@ -219,19 +219,19 @@ func (o Overrides) applyTo(cfg *Config) []string {
 func validateHost(v string) error {
 	v = strings.TrimSpace(v)
 	if v == "" {
-		return fmt.Errorf("пустой — укажи IP или хостнейм, например 127.0.0.1")
+		return fmt.Errorf("empty — give an IP or a hostname, for example 127.0.0.1")
 	}
 	if strings.ContainsAny(v, " \t") {
-		return fmt.Errorf("%q — пробелы в адресе недопустимы", v)
+		return fmt.Errorf("%q: spaces are not allowed in an address", v)
 	}
 	if _, err := netip.ParseAddr(v); err == nil {
 		return nil
 	}
 	if strings.ContainsAny(v, ":[]/%@") {
-		return fmt.Errorf("%q — похож на адрес с портом; укажи IP или хостнейм, а порт отдельно", v)
+		return fmt.Errorf("%q: looks like an address with a port; give the IP or hostname and the port separately", v)
 	}
 	if !isHostname(v) {
-		return fmt.Errorf("%q — нужен IP (127.0.0.1, ::1) или хостнейм (localhost, api.local)", v)
+		return fmt.Errorf("%q: expected an IP (127.0.0.1, ::1) or a hostname (localhost, api.local)", v)
 	}
 	return nil
 }
@@ -262,7 +262,7 @@ func isAlnum(c byte) bool {
 
 func validatePort(port int) error {
 	if port < 1 || port > 65535 {
-		return fmt.Errorf("%d — порт вне диапазона 1-65535", port)
+		return fmt.Errorf("%d: port out of range 1-65535", port)
 	}
 	return nil
 }
