@@ -49,7 +49,7 @@ func (h *Handler) list(c *gin.Context) {
 		// Unlike the catalogapi dictionaries this endpoint reads the database, so
 		// it can fail like the character list does: the database error goes to the
 		// log only, the client learns the directory is temporarily unavailable.
-		h.logger.Error("справочник гильдий", slog.Any("ошибка", err))
+		h.logger.Error("guild directory", slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The guild directory is unavailable, try again later")
 		return
 	}

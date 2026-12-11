@@ -25,7 +25,7 @@ type Problem struct {
 	// Status repeats the HTTP status code.
 	Status int `json:"status"`
 	// Detail explains what went wrong in this particular request. It is written in
-	// English: the API contract is English, only the operator's output is Russian.
+	// English: the API contract is English, and so is everything else the process prints.
 	Detail string `json:"detail,omitempty"`
 	// Instance is the request the error belongs to: the request id makes a log entry
 	// findable.

@@ -57,7 +57,7 @@ func (h *Handler) list(c *gin.Context) {
 	if err != nil {
 		// The database error goes to the log only, the client learns the
 		// catalog is temporarily unavailable.
-		h.logger.Error("справочник деревьев талантов", slog.Any("ошибка", err))
+		h.logger.Error("talent tree catalog", slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The talent tree catalog is unavailable, try again later")
 		return
 	}

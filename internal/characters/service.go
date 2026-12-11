@@ -70,7 +70,7 @@ func (q Query) filters() Filters {
 }
 
 // ParseQuery validates the query string. Every rejection produces a human readable
-// Russian detail the handler can put into a 400 problem+json as is. A value that is
+// English detail the handler can put into a 400 problem+json as is. A value that is
 // well formed but outside the game's id space (race=99) is a bad request; a value
 // that is in range but matches nobody (race=9, guildId=999, a search term longer than
 // the column it reads) parses and answers an empty list - the filters are over the data,

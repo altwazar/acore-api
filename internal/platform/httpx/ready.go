@@ -40,9 +40,9 @@ func RegisterReady(r gin.IRoutes, chk ReadyChecker, l *slog.Logger) {
 		if err != nil {
 			// The driver error may name hosts and database users, so the client only
 			// sees a generic answer while the details go to the log.
-			l.Warn("готовность: база недоступна",
-				slog.String("ошибка", err.Error()),
-				slog.Duration("проверка", latency),
+			l.Warn("readiness: the database is not reachable",
+				slog.String("error", err.Error()),
+				slog.Duration("check", latency),
 			)
 			AbortProblem(c, http.StatusServiceUnavailable, "", "The database is unavailable, the service is not ready")
 			return

@@ -78,7 +78,7 @@ func RequireAuth(tokens *Tokens, public PublicRoutes, logger *slog.Logger) gin.H
 
 		raw, ok := bearerToken(c.GetHeader("Authorization"))
 		if !ok {
-			logger.Debug("нет токена", slog.String("path", c.Request.URL.Path))
+			logger.Debug("no token", slog.String("path", c.Request.URL.Path))
 			httpx.AbortUnauthorized(c, noTokenDetail)
 			return
 		}
@@ -91,17 +91,17 @@ func RequireAuth(tokens *Tokens, public PublicRoutes, logger *slog.Logger) gin.H
 			// the signature failed. Both answers carry error="invalid_token": a token was
 			// sent, and it is the token that is the problem.
 			if errors.Is(err, jwt.ErrTokenExpired) || errors.Is(err, jwt.ErrTokenNotValidYet) {
-				logger.Debug("просроченный токен", slog.String("path", c.Request.URL.Path), slog.Any("ошибка", err))
+				logger.Debug("expired token", slog.String("path", c.Request.URL.Path), slog.Any("error", err))
 				httpx.AbortInvalidToken(c, expiredTokenDetail)
 				return
 			}
-			logger.Warn("токен не принят", slog.String("path", c.Request.URL.Path), slog.Any("ошибка", err))
+			logger.Warn("token not accepted", slog.String("path", c.Request.URL.Path), slog.Any("error", err))
 			httpx.AbortInvalidToken(c, badTokenDetail)
 			return
 		}
 
 		if _, err := claims.AccountID(); err != nil {
-			logger.Warn("токен без идентификатора аккаунта", slog.String("path", c.Request.URL.Path))
+			logger.Warn("token without an account id", slog.String("path", c.Request.URL.Path))
 			httpx.AbortInvalidToken(c, badTokenDetail)
 			return
 		}

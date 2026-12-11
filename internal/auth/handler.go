@@ -84,9 +84,9 @@ func (h *Handler) token(c *gin.Context) {
 		if err != nil {
 			// A counter that cannot be read must not lock the API out of its own login
 			// route; the attempt goes through and the fault goes to the log.
-			h.logger.Error("счётчик попыток входа", slog.Any("ошибка", err))
+			h.logger.Error("login attempt counter", slog.Any("error", err))
 		} else if !ok {
-			h.logger.Warn("превышена норма попыток входа",
+			h.logger.Warn("login rate exceeded",
 				slog.String("username", req.Username),
 				slog.String("addr", address),
 				slog.Duration("retryAfter", retryAfter),
@@ -104,12 +104,12 @@ func (h *Handler) token(c *gin.Context) {
 
 	if h.limiter != nil {
 		if err := h.limiter.Passed(c.Request.Context(), address, req.Username); err != nil {
-			h.logger.Error("сброс счётчика попыток входа", slog.Any("ошибка", err))
+			h.logger.Error("resetting the login attempt counter", slog.Any("error", err))
 		}
 	}
 
 	// The token is a credential: it goes to the client, never to the log.
-	h.logger.Info("вход",
+	h.logger.Info("sign-in",
 		slog.Uint64("accountId", uint64(result.Account.ID)),
 		slog.String("username", result.Account.Username),
 		slog.Uint64("gmlevel", uint64(result.Account.GMLevel)),
@@ -131,7 +131,7 @@ func (h *Handler) writeLoginError(c *gin.Context, username, address string, err 
 	case errors.Is(err, ErrBadCredentials):
 		// Not a warning: a wrong password is the normal case of a public route, and a log
 		// line per attempt is what a scanner wants.
-		h.logger.Info("отказано в токене",
+		h.logger.Info("token refused",
 			slog.String("username", username),
 			slog.String("addr", address),
 			slog.String("reason", "credentials"),
@@ -139,14 +139,14 @@ func (h *Handler) writeLoginError(c *gin.Context, username, address string, err 
 		httpx.AbortUnauthorizedWithChallenge(c, loginChallenge, ErrBadCredentials.Error())
 	case errors.Is(err, ErrAccountLocked), errors.Is(err, ErrAccountBanned),
 		errors.Is(err, ErrIPBanned), errors.Is(err, ErrBotAccount):
-		h.logger.Warn("отказано в токене",
+		h.logger.Warn("token refused",
 			slog.String("username", username),
 			slog.String("addr", address),
 			slog.String("reason", err.Error()),
 		)
 		httpx.AbortProblem(c, http.StatusForbidden, "", err.Error())
 	default:
-		h.logger.Error("вход", slog.String("username", username), slog.Any("ошибка", err))
+		h.logger.Error("sign-in", slog.String("username", username), slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "Sign-in is unavailable, try again later")
 	}
 }
@@ -167,7 +167,7 @@ func (h *Handler) me(c *gin.Context) {
 		// Unreachable behind RequireAuth, which reads the subject the same way; stated
 		// anyway. The internal wording of the claim stays in the log, the client gets the
 		// answer it gets for any token this API did not issue.
-		h.logger.Warn("токен без идентификатора аккаунта", slog.Any("ошибка", err))
+		h.logger.Warn("token without an account id", slog.Any("error", err))
 		httpx.AbortInvalidToken(c, badTokenDetail)
 		return
 	}
@@ -180,7 +180,7 @@ func (h *Handler) me(c *gin.Context) {
 			httpx.AbortInvalidToken(c, err.Error())
 			return
 		}
-		h.logger.Error("карточка аккаунта", slog.Uint64("accountId", uint64(accountID)), slog.Any("ошибка", err))
+		h.logger.Error("account card", slog.Uint64("accountId", uint64(accountID)), slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The account card is unavailable, try again later")
 		return
 	}

@@ -48,7 +48,7 @@ func NewRouter(o Options) *gin.Engine {
 	// X-Forwarded-For is believed only for the addresses named by API_TRUSTED_PROXIES; an
 	// empty list is gin's "trust none", which is also what nil means here.
 	if err := engine.SetTrustedProxies(o.TrustedProxies); err != nil {
-		logger.Error("настраиваю доверенные прокси", slog.Any("ошибка", err))
+		logger.Error("configuring trusted proxies", slog.Any("error", err))
 	}
 
 	engine.Use(RequestLog(logger), RecoverToLog(logger))
@@ -84,7 +84,7 @@ func RecoverToLog(l *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				l.Error("паника в обработчике",
+				l.Error("panic in a handler",
 					slog.String("method", c.Request.Method),
 					slog.String("path", c.Request.URL.Path),
 					slog.Any("panic", rec),

@@ -492,7 +492,7 @@ func (r *sqlcRepository) List(ctx context.Context, f Filters, field, order strin
 		}
 		return out, nil
 	default:
-		return nil, fmt.Errorf("репозиторий не поддерживает сортировку по %q", field)
+		return nil, fmt.Errorf("the repository does not support sorting by %q", field)
 	}
 }
 

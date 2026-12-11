@@ -53,7 +53,7 @@ func (h *Handler) list(c *gin.Context) {
 	if err != nil {
 		// The database error goes to the log only; the client learns that the list
 		// is temporarily unavailable, nothing about the query or the schema.
-		h.logger.Error("список персонажей", slog.Any("ошибка", err))
+		h.logger.Error("character list", slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The character list is unavailable, try again later")
 		return
 	}
@@ -69,7 +69,7 @@ func (h *Handler) detail(c *gin.Context) {
 		return
 	}
 	card, found, err := h.service.GetByID(c.Request.Context(), id)
-	h.writeCard(c, "карточка персонажа", fmt.Sprintf("id=%d", id),
+	h.writeCard(c, "character card", fmt.Sprintf("id=%d", id),
 		fmt.Sprintf("Character with id %d not found", id), card, found, err)
 }
 
@@ -82,7 +82,7 @@ func (h *Handler) byName(c *gin.Context) {
 		return
 	}
 	card, found, err := h.service.GetByName(c.Request.Context(), name)
-	h.writeCard(c, "карточка персонажа по имени", fmt.Sprintf("name=%s", name),
+	h.writeCard(c, "character card by name", fmt.Sprintf("name=%s", name),
 		fmt.Sprintf("Character named %s not found", name), card, found, err)
 }
 
@@ -95,7 +95,7 @@ func (h *Handler) byName(c *gin.Context) {
 // error, only the sentence in notFound.
 func (h *Handler) writeCard(c *gin.Context, logWhat, subject, notFound string, card *Detail, found bool, err error) {
 	if err != nil {
-		h.logger.Error(logWhat, slog.String("запрос", subject), slog.Any("ошибка", err))
+		h.logger.Error(logWhat, slog.String("query", subject), slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The character card is unavailable, try again later")
 		return
 	}

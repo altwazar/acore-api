@@ -57,7 +57,7 @@ func (h *Handler) byID(c *gin.Context) {
 		return
 	}
 	data, found, err := h.service.GetByID(c.Request.Context(), id, locale)
-	h.write(c, "снаряжение персонажа", fmt.Sprintf("id=%d", id),
+	h.write(c, "character equipment", fmt.Sprintf("id=%d", id),
 		fmt.Sprintf("Character with id %d not found", id), data, found, err, locale)
 }
 
@@ -72,7 +72,7 @@ func (h *Handler) byName(c *gin.Context) {
 		return
 	}
 	data, found, err := h.service.GetByName(c.Request.Context(), name, locale)
-	h.write(c, "снаряжение персонажа по имени", fmt.Sprintf("name=%s", name),
+	h.write(c, "character equipment by name", fmt.Sprintf("name=%s", name),
 		fmt.Sprintf("Character named %s not found", name), data, found, err, locale)
 }
 
@@ -94,7 +94,7 @@ func (h *Handler) write(c *gin.Context, logWhat, subject, notFound string, data 
 	if err != nil {
 		// The database error goes to the log only; the client learns that the
 		// equipment is temporarily unavailable, nothing about the query or the schema.
-		h.logger.Error(logWhat, slog.String("запрос", subject), slog.Any("ошибка", err))
+		h.logger.Error(logWhat, slog.String("query", subject), slog.Any("error", err))
 		httpx.AbortProblem(c, http.StatusInternalServerError, "", "The character equipment is unavailable, try again later")
 		return
 	}
