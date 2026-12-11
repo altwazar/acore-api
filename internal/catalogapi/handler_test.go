@@ -149,7 +149,7 @@ func TestHandlerLocale(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 	assert.Equal(t, http.StatusBadRequest, problem.Status)
 	assert.NotEmpty(t, problem.Detail, "the detail names the rejected parameter in English")
-	assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", problem.Detail, "detail is the client's language, never Russian")
+	assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", problem.Detail, "detail never carries the Cyrillic that belongs to game data")
 }
 
 func TestHandlerUnknownCatalogRouteIsProblem(t *testing.T) {

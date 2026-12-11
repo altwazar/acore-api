@@ -120,7 +120,7 @@ func TestServiceNotFoundAndFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found)
 
-	broken := NewService(&fakeRepository{owner: Owner{ID: 1}, found: true, talentsErr: errors.New("база легла")})
+	broken := NewService(&fakeRepository{owner: Owner{ID: 1}, found: true, talentsErr: errors.New("database is down")})
 	_, found, err = broken.GetByID(t.Context(), 1)
 	require.Error(t, err)
 	assert.False(t, found)

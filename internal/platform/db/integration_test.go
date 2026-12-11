@@ -21,7 +21,7 @@ func testDBConfig(t *testing.T) (dsn, addr string) {
 
 	host := os.Getenv("TEST_DB_HOST")
 	if host == "" {
-		t.Skip("TEST_DB_HOST не задан — интеграционные тесты требуют make testdb")
+		t.Skip("TEST_DB_HOST is not set — the integration tests need make testdb")
 	}
 	port := os.Getenv("TEST_DB_PORT")
 	if port == "" {
@@ -47,11 +47,11 @@ func TestIntegrationOpenPingAndSchemas(t *testing.T) {
 	defer cancel()
 
 	d, err := Open(ctx, dsn, addr)
-	require.NoError(t, err, "MySQL из make testdb должен отвечать")
+	require.NoError(t, err, "the MySQL of make testdb must answer")
 	defer func() { require.NoError(t, d.Close()) }()
 
 	require.Equal(t, addr, d.Addr())
-	require.NoError(t, d.EnsureSchemas(ctx), "тест-БД обязана содержать все пять схем")
+	require.NoError(t, d.EnsureSchemas(ctx), "the test database must hold all five schemas")
 
 	latency, err := d.Ready(ctx)
 	require.NoError(t, err)
@@ -64,7 +64,7 @@ func TestIntegrationOpenPingAndSchemas(t *testing.T) {
 		var tables int
 		q := "SELECT count(*) FROM information_schema.tables WHERE table_schema = ?"
 		require.NoError(t, d.Pool().QueryRowContext(ctx, q, schema).Scan(&tables))
-		require.GreaterOrEqual(t, tables, 0, "схема %s должна быть доступна тому же пулу", schema)
+		require.GreaterOrEqual(t, tables, 0, "schema %s must be reachable through the same pool", schema)
 	}
 
 	// The pool settings from Open are in effect.

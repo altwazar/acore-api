@@ -125,7 +125,7 @@ func TestHandlerEmptyEquipment(t *testing.T) {
 }
 
 func TestHandlerRejectsBadRequests(t *testing.T) {
-	repo := &fakeRepository{err: errors.New("запрос не должен доходить до базы")}
+	repo := &fakeRepository{err: errors.New("the request must not reach the database")}
 	r := handlerRouter(repo, "enUS")
 
 	for _, target := range []string{
@@ -163,12 +163,12 @@ func TestHandlerNotFoundAndFailure(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 	assert.Equal(t, "Character named Nobody not found", problem.Detail)
 
-	broken := handlerRouter(&fakeRepository{owner: Owner{ID: 1}, found: true, itemsErr: errors.New("база легла")}, "enUS")
+	broken := handlerRouter(&fakeRepository{owner: Owner{ID: 1}, found: true, itemsErr: errors.New("database is down")}, "enUS")
 	w = getRoute(broken, "/api/v1/characters/1/equipment")
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 	assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", problem.Detail, "the client-facing text is English")
-	assert.NotRegexp(t, "база", problem.Detail, "the internal error never reaches the client")
+	assert.NotRegexp(t, "database", problem.Detail, "the internal error never reaches the client")
 }
 
 // The equipment routes hang off the characters routes; gin's tree must keep both

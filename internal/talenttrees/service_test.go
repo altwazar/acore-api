@@ -250,7 +250,7 @@ func TestServiceError(t *testing.T) {
 
 type assertAnError struct{}
 
-func (assertAnError) Error() string { return "база легла" }
+func (assertAnError) Error() string { return "database is down" }
 
 func TestParseClassFilter(t *testing.T) {
 	class, err := ParseClassFilter(url.Values{})

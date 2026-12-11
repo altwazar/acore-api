@@ -184,12 +184,12 @@ func TestServiceMissAndFailure(t *testing.T) {
 	assert.Nil(t, data)
 	assert.Equal(t, "Nobody", missing.lastGetName)
 
-	broken := &fakeRepository{err: errors.New("база легла")}
+	broken := &fakeRepository{err: errors.New("database is down")}
 	_, found, err = NewService(broken).GetByID(context.Background(), 2507, "enUS")
 	assert.Error(t, err)
 	assert.False(t, found)
 
-	itemsBroken := &fakeRepository{owner: Owner{ID: 1, Name: "X"}, found: true, itemsErr: errors.New("запрос не выполнен")}
+	itemsBroken := &fakeRepository{owner: Owner{ID: 1, Name: "X"}, found: true, itemsErr: errors.New("the request did not run")}
 	_, found, err = NewService(itemsBroken).GetByID(context.Background(), 1, "enUS")
 	assert.Error(t, err)
 	assert.False(t, found)

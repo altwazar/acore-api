@@ -111,7 +111,7 @@ func TestFactionRaceSetsMatchTheCatalog(t *testing.T) {
 		"WHEN sqlc.narg(faction) = '0' THEN c.race IN",
 	} {
 		assert.Equalf(t, len(names), strings.Count(sql, branch),
-			"предикат faction должен быть в каждом из %d запросов: %q", len(names), branch)
+			"the faction predicate must be in each of the %d queries: %q", len(names), branch)
 	}
 
 	// Both IN lists of the SQL are read back as sets of race ids.
@@ -120,21 +120,21 @@ func TestFactionRaceSetsMatchTheCatalog(t *testing.T) {
 		var ids []uint8
 		for _, raw := range strings.Split(match[1], ",") {
 			id, err := strconv.ParseUint(strings.TrimSpace(raw), 10, 8)
-			require.NoErrorf(t, err, "раса %q в SQL должна быть числом", raw)
+			require.NoErrorf(t, err, "the race %q in the SQL must be a number", raw)
 			ids = append(ids, uint8(id))
 		}
 		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 		sets[strings.Join(strings.Fields(fmt.Sprint(ids)), ",")] = ids
 	}
-	require.Len(t, sets, 2, "в запросах должны быть ровно два набора рас: Альянс и Орда")
+	require.Len(t, sets, 2, "the queries must hold exactly two race sets: Alliance and Horde")
 
 	for _, faction := range []catalog.Faction{catalog.FactionAlliance, catalog.FactionHorde} {
 		want := catalog.RacesByFaction(faction)
 		key := strings.Join(strings.Fields(fmt.Sprint(want)), ",")
 		require.Containsf(t, sets, key,
-			"набор рас %s из internal/catalog (%v) отсутствует в SQL-предикате faction", faction, want)
+			"the race set %s from internal/catalog (%v) is missing from the faction SQL predicate", faction, want)
 	}
 	assert.NotContains(t, sets, strings.Join(strings.Fields(fmt.Sprint(append(
 		catalog.RacesByFaction(catalog.FactionAlliance), catalog.RacesByFaction(catalog.FactionHorde)...))), ","),
-		"оба набора не должны сливаться в один: тогда faction не различает фракции")
+		"the two sets must not merge into one: that would make faction unable to tell the factions apart")
 }

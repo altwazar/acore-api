@@ -259,7 +259,7 @@ func TestHandlerReportsDatabaseFailuresAsFiveHundred(t *testing.T) {
 		w := postLogin(t, engine, loginBody("TESTBANNED", "passbanned"))
 		require.Equalf(t, http.StatusInternalServerError, w.Code, "%s", method)
 		assert.Contains(t, w.Body.String(), "Sign-in is unavailable, try again later")
-		assert.NotContains(t, w.Body.String(), "база недоступна", "the internal text stays internal")
+		assert.NotContains(t, w.Body.String(), "the database is unavailable", "the internal text stays internal")
 	}
 }
 
@@ -316,8 +316,9 @@ func TestHandlerBoundsTheLoginBody(t *testing.T) {
 }
 
 // The refusals of the auth feature are wire text: the client reads them as detail or as the
-// error_description of a challenge, so they never carry the operator's language. Their Russian
-// counterparts are the log lines around them, which no test compares.
+// error_description of a challenge. Cyrillic belongs to the game's data (character and item
+// names) and never to a constant the API answers with, so the guard stays a Cyrillic guard
+// even though every text the process prints is English too.
 func TestAuthWireTextCarriesNoOperatorLanguage(t *testing.T) {
 	assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", loginChallenge, "the challenge of the login route")
 

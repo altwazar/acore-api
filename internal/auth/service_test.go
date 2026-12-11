@@ -61,7 +61,7 @@ func (f *fakeRepository) addFixture(id uint32, username, password string, saltHe
 
 func (f *fakeRepository) fail(at string) {
 	f.failOn = at
-	f.failErr = errors.New("база недоступна")
+	f.failErr = errors.New("the database is unavailable")
 }
 
 func (f *fakeRepository) maybeFail(method string) error {
@@ -297,7 +297,7 @@ func TestLoginReportsDatabaseFailuresAsThemselves(t *testing.T) {
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, ErrBadCredentials, "a broken database is not a wrong password")
 		assert.NotErrorIs(t, err, ErrAccountBanned)
-		assert.ErrorContains(t, err, "база недоступна")
+		assert.ErrorContains(t, err, "the database is unavailable")
 	}
 }
 
@@ -319,5 +319,5 @@ func TestMeReadsTheCurrentStateOfTheAccount(t *testing.T) {
 	repo.cards = map[uint32]*Account{}
 	repo.fail("AccountByID")
 	_, err = svc.Me(context.Background(), 9001)
-	assert.ErrorContains(t, err, "база недоступна")
+	assert.ErrorContains(t, err, "the database is unavailable")
 }

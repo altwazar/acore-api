@@ -31,7 +31,7 @@ func integrationService(t *testing.T) *Service {
 
 	host := os.Getenv("TEST_DB_HOST")
 	if host == "" {
-		t.Skip("TEST_DB_HOST не задан — интеграционные тесты требуют make testdb и make seed")
+		t.Skip("TEST_DB_HOST is not set — the integration tests need make testdb and make seed")
 	}
 	port := os.Getenv("TEST_DB_PORT")
 	if port == "" {

@@ -96,7 +96,7 @@ func TestHandlerEmptyCatalog(t *testing.T) {
 }
 
 func TestHandlerRejectsBadRequests(t *testing.T) {
-	repo := &fakeRepository{err: errors.New("запрос не должен доходить до базы")}
+	repo := &fakeRepository{err: errors.New("the request must not reach the database")}
 	r := handlerRouter(repo, "enUS")
 
 	for _, target := range []string{
@@ -122,11 +122,11 @@ func TestHandlerRejectsBadRequests(t *testing.T) {
 }
 
 func TestHandlerFailure(t *testing.T) {
-	r := handlerRouter(&fakeRepository{err: errors.New("база легла")}, "enUS")
+	r := handlerRouter(&fakeRepository{err: errors.New("database is down")}, "enUS")
 	w := getRoute(r, "/api/v1/catalog/talent-trees")
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	var problem httpx.Problem
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &problem))
 	assert.NotRegexp(t, "[\\x{0400}-\\x{04FF}]", problem.Detail, "the client-facing text is English")
-	assert.NotRegexp(t, "база", problem.Detail, "the internal error never reaches the client")
+	assert.NotRegexp(t, "database", problem.Detail, "the internal error never reaches the client")
 }
